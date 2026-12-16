@@ -1,0 +1,31 @@
+{
+  "name": "festival-rush",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Festival Rush — monorepo racine (outils QA transverses : BDD, E2E, perf). backend/ et frontend/ restent des packages npm indépendants.",
+  "type": "module",
+  "scripts": {
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "test:coverage": "npm --prefix backend run test:coverage && npm --prefix frontend run test:coverage",
+    "test:mutation": "npm --prefix backend run test:mutation",
+    "test:integration": "npm --prefix backend run test:integration",
+    "test:bdd": "cucumber-js --config bdd/cucumber.mjs",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "test:perf": "k6 run perf/smoke.js",
+    "db:reset": "docker compose exec -T backend npm run db:reset"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^11.3.0",
+    "@playwright/test": "^1.53.0",
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

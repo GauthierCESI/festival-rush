@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+
+# Test & quality reports
+coverage/
+.stryker-tmp/
+reports/
+playwright-report/
+test-results/
+.scannerwork/
+
+# Environment
+.env
+
+# Logs
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
