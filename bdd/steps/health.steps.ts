@@ -1,24 +1,14 @@
 import assert from 'node:assert/strict';
-import { When, Then, World, setWorldConstructor, type DataTable } from '@cucumber/cucumber';
-
-const APP_URL = process.env.APP_URL ?? 'http://localhost:8080';
-
-class ApiWorld extends World {
-  response?: Response;
-  body?: unknown;
-}
-
-setWorldConstructor(ApiWorld);
+import { When, Then, type DataTable } from '@cucumber/cucumber';
+import type { ApiWorld } from '../support/world.ts';
 
 When("j'envoie une requête GET sur {string}", async function (this: ApiWorld, path: string) {
-  this.response = await fetch(new URL(path, APP_URL), { headers: { Accept: 'application/json' } });
-  const text = await this.response.text();
-  this.body = text ? JSON.parse(text) : undefined;
+  await this.request('GET', path);
 });
 
 Then('le code de réponse est {int}', function (this: ApiWorld, status: number) {
   assert.ok(this.response, 'aucune requête envoyée');
-  assert.equal(this.response.status, status);
+  assert.equal(this.response.status, status, `corps reçu : ${JSON.stringify(this.body)}`);
 });
 
 Then(
@@ -34,7 +24,7 @@ Then(
     assert.ok(Array.isArray(this.body), 'la réponse doit être un tableau');
     const ids = (this.body as Array<{ id: string }>).map((event) => event.id);
     for (const { id } of table.hashes()) {
-      assert.ok(ids.includes(id), `événement manquant : ${id}`);
+      assert.ok(id && ids.includes(id), `événement manquant : ${id}`);
     }
   },
 );
