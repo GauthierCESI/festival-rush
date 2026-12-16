@@ -3,8 +3,8 @@ import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { describeError, listEvents } from '../api/client'
 import type { EventItem } from '../api/types'
+import EventMeta from '../components/EventMeta.vue'
 import StockBadge from '../components/StockBadge.vue'
-import { formatEventDate, formatPriceCents } from '../utils/format'
 
 const events = ref<EventItem[]>([])
 const loading = ref(true)
@@ -46,20 +46,7 @@ onMounted(load)
             <h2 :id="`event-${event.id}-title`" class="card__title">{{ event.name }}</h2>
             <StockBadge :available-stock="event.availableStock" />
           </header>
-          <dl class="card__meta">
-            <div>
-              <dt>Date</dt>
-              <dd><time :datetime="event.startsAt">{{ formatEventDate(event.startsAt) }}</time></dd>
-            </div>
-            <div>
-              <dt>Prix unitaire</dt>
-              <dd>{{ formatPriceCents(event.unitPriceCents) }}</dd>
-            </div>
-            <div>
-              <dt>Places restantes</dt>
-              <dd data-testid="event-stock">{{ event.availableStock }} / {{ event.capacity }}</dd>
-            </div>
-          </dl>
+          <EventMeta :event="event" class="card__meta" />
           <RouterLink
             :to="{ name: 'event-detail', params: { id: event.id } }"
             class="btn card__cta"

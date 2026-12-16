@@ -15,16 +15,22 @@ const cancellingId = ref<string | null>(null)
 const feedback = ref('')
 const actionError = ref('')
 
+let loadToken = 0
+
 async function load(): Promise<void> {
+  const token = ++loadToken
   loading.value = true
   errorMessage.value = ''
   try {
-    reservations.value = await listReservations(customerId.value)
+    const result = await listReservations(customerId.value)
+    if (token === loadToken) reservations.value = result
   } catch (error) {
+    if (token !== loadToken) return
     reservations.value = []
     errorMessage.value = describeError(error)
   } finally {
-    loading.value = false
+    // Une réponse obsolète (client changé entre-temps) ne doit pas écraser la plus récente.
+    if (token === loadToken) loading.value = false
   }
 }
 
@@ -56,9 +62,10 @@ async function cancel(reservation: Reservation): Promise<void> {
     <h1 id="reservations-title">Mes réservations</h1>
     <p class="lead">Réservations du client <strong>{{ customerId }}</strong>.</p>
 
-    <p class="visually-hidden" role="status">{{ feedback }}</p>
-    <div v-if="feedback" class="alert alert--success" aria-hidden="true">{{ feedback }}</div>
-    <div v-if="actionError" class="alert alert--error" role="alert">
+    <div role="status" aria-live="polite">
+      <p v-if="feedback" class="alert alert--success" data-testid="cancel-feedback">{{ feedback }}</p>
+    </div>
+    <div v-if="actionError" class="alert alert--error" role="alert" data-testid="cancel-error">
       <p>L'annulation a échoué : {{ actionError }}</p>
     </div>
 
@@ -87,6 +94,7 @@ async function cancel(reservation: Reservation): Promise<void> {
               Réservation <code>{{ reservation.id }}</code>
             </h2>
             <span
+              data-testid="reservation-status"
               class="badge"
               :class="reservation.status === 'CONFIRMED' ? 'badge--success' : 'badge--muted'"
             >
@@ -106,8 +114,8 @@ async function cancel(reservation: Reservation): Promise<void> {
             <div><dt>Prix unitaire</dt><dd>{{ formatPriceCents(reservation.unitPriceCents) }}</dd></div>
             <div><dt>Sous-total</dt><dd>{{ formatPriceCents(reservation.subtotalCents) }}</dd></div>
             <div><dt>Remise</dt><dd>{{ formatPriceCents(reservation.discountCents) }}</dd></div>
-            <div><dt>Total</dt><dd><strong>{{ formatPriceCents(reservation.totalCents) }}</strong></dd></div>
             <div><dt>Code promo</dt><dd>{{ reservation.promoCode ?? 'Aucun' }}</dd></div>
+            <div><dt>Total</dt><dd><strong data-testid="reservation-total">{{ formatPriceCents(reservation.totalCents) }}</strong></dd></div>
           </dl>
           <button
             v-if="reservation.status === 'CONFIRMED'"

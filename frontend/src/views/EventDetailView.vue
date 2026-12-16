@@ -3,9 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { createReservation, describeError, getEvent } from '../api/client'
 import type { CreateReservationRequest, EventItem, PaymentOutcome, Reservation } from '../api/types'
+import EventMeta from '../components/EventMeta.vue'
 import StockBadge from '../components/StockBadge.vue'
-import { useCustomerId } from '../composables/useCustomerId'
-import { formatEventDate, formatPriceCents } from '../utils/format'
+import { isValidCustomerId, useCustomerId } from '../composables/useCustomerId'
+import { formatPriceCents } from '../utils/format'
 
 const props = defineProps<{ id: string }>()
 
@@ -50,10 +51,21 @@ const quantityValid = computed(
 const estimatedSubtotal = computed(() =>
   event.value && quantityValid.value ? event.value.unitPriceCents * quantity.value : null,
 )
+const customerIdValid = computed(() => isValidCustomerId(customerId.value))
 const formDisabled = computed(() => soldOut.value || submitting.value)
+const canSubmit = computed(() => !formDisabled.value && quantityValid.value && customerIdValid.value)
+
+/** Rafraîchit le stock affiché ; en cas d'échec, il le sera au prochain chargement. */
+async function refreshEvent(): Promise<void> {
+  try {
+    event.value = await getEvent(props.id)
+  } catch {
+    // stock conservé tel quel
+  }
+}
 
 async function submit(): Promise<void> {
-  if (!event.value || formDisabled.value || !quantityValid.value) return
+  if (!event.value || !canSubmit.value) return
   submitting.value = true
   submitError.value = ''
   confirmation.value = null
@@ -69,17 +81,12 @@ async function submit(): Promise<void> {
 
   try {
     confirmation.value = await createReservation(payload)
-    // Rafraîchit le stock affiché après une réservation réussie
-    try {
-      event.value = await getEvent(props.id)
-    } catch {
-      // le stock sera rafraîchi au prochain chargement
-    }
   } catch (error) {
     submitError.value = describeError(error)
-  } finally {
-    submitting.value = false
   }
+  // Le stock a pu changer (réservation réussie ou concurrente) : on le relit.
+  await refreshEvent()
+  submitting.value = false
 }
 </script>
 
@@ -104,24 +111,14 @@ async function submit(): Promise<void> {
       </header>
 
       <div class="detail">
-        <dl class="panel detail__info">
-          <div>
-            <dt>Date</dt>
-            <dd><time :datetime="event.startsAt">{{ formatEventDate(event.startsAt) }}</time></dd>
-          </div>
-          <div>
-            <dt>Prix unitaire</dt>
-            <dd>{{ formatPriceCents(event.unitPriceCents) }}</dd>
-          </div>
-          <div>
-            <dt>Places restantes</dt>
-            <dd data-testid="event-stock">{{ event.availableStock }} / {{ event.capacity }}</dd>
-          </div>
-        </dl>
+        <EventMeta :event="event" class="panel detail__info" />
 
         <form class="panel booking" aria-labelledby="booking-title" novalidate @submit.prevent="submit">
           <h2 id="booking-title">Réserver</h2>
           <p class="hint">Réservation au nom de <strong>{{ customerId }}</strong>.</p>
+          <p v-if="!customerIdValid" class="alert alert--error" role="alert" data-testid="customer-id-error">
+            Identifiant client invalide : corrigez-le dans l'en-tête avant de réserver.
+          </p>
 
           <p v-if="soldOut" class="alert alert--warning" role="status">
             Cet événement est complet : la réservation est impossible.
@@ -185,11 +182,12 @@ async function submit(): Promise<void> {
                 }}</strong>
               </p>
               <p class="hint">
-                Indicatif, hors remise : le montant final (code promo inclus) est calculé par le serveur.
+                Indicatif, hors remise : le montant final (code promo inclus) est calculé par le serveur
+                au moment de la confirmation.
               </p>
             </div>
 
-            <button type="submit" class="btn btn--primary" :disabled="formDisabled || !quantityValid">
+            <button type="submit" class="btn btn--primary" :disabled="!canSubmit">
               {{ submitting ? 'Réservation en cours…' : 'Réserver' }}
             </button>
           </fieldset>
@@ -199,14 +197,19 @@ async function submit(): Promise<void> {
       <div aria-live="polite" class="feedback">
         <div v-if="confirmation" class="alert alert--success" data-testid="confirmation">
           <h2 class="alert__title">Réservation confirmée</h2>
-          <p>
-            Référence : <code>{{ confirmation.id }}</code><br />
-            {{ confirmation.quantity }} billet(s) — total payé :
-            <strong>{{ formatPriceCents(confirmation.totalCents) }}</strong>
-            <template v-if="confirmation.discountCents > 0">
-              (remise de {{ formatPriceCents(confirmation.discountCents) }})
-            </template>
-          </p>
+          <p>Référence : <code data-testid="confirmation-id">{{ confirmation.id }}</code></p>
+          <dl class="summary">
+            <div><dt>Billets</dt><dd>{{ confirmation.quantity }}</dd></div>
+            <div><dt>Sous-total</dt><dd data-testid="confirmation-subtotal">{{ formatPriceCents(confirmation.subtotalCents) }}</dd></div>
+            <div>
+              <dt>Remise</dt>
+              <dd data-testid="confirmation-discount">
+                {{ formatPriceCents(confirmation.discountCents) }}
+                <template v-if="confirmation.promoCode">(code {{ confirmation.promoCode }})</template>
+              </dd>
+            </div>
+            <div><dt>Total payé</dt><dd><strong data-testid="confirmation-total">{{ formatPriceCents(confirmation.totalCents) }}</strong></dd></div>
+          </dl>
           <RouterLink to="/reservations">Voir mes réservations</RouterLink>
         </div>
       </div>

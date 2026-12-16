@@ -96,13 +96,27 @@ export function cancelReservation(id: string, customerId: string): Promise<Reser
   })
 }
 
-/** Message lisible pour l'utilisateur, y compris le 501 du starter. */
+/** Messages en français pour les codes d'erreur métier du contrat (§6.4). */
+const ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  INVALID_INPUT: 'Les données saisies sont invalides.',
+  EVENT_NOT_FOUND: "Cet événement n'existe pas.",
+  RESERVATION_NOT_FOUND: 'Réservation introuvable pour ce client.',
+  INSUFFICIENT_STOCK: "Il ne reste pas assez de places pour cette quantité.",
+  CUSTOMER_LIMIT_EXCEEDED: 'Limite de 5 billets par client et par événement dépassée.',
+  ALREADY_CANCELLED: 'Cette réservation est déjà annulée.',
+  CANCELLATION_CLOSED: "L'annulation n'est plus possible à moins de 48 h de l'événement.",
+  INVALID_PROMO_CODE: 'Code promo inconnu ou expiré.',
+  PAYMENT_DECLINED: "Le paiement a été refusé : aucune place n'a été réservée.",
+  INTERNAL_ERROR: 'Une erreur interne est survenue. Réessayez plus tard.',
+}
+
+/** Message lisible pour l'utilisateur (codes métier traduits, 501 géré en filet de sécurité). */
 export function describeError(error: unknown): string {
   if (error instanceof ApiClientError) {
     if (error.status === 501 || error.code === 'NOT_IMPLEMENTED') {
       return `Fonctionnalité pas encore implémentée côté serveur (501 NOT_IMPLEMENTED). ${error.message}`.trim()
     }
-    return `${error.message} (${error.code})`
+    return `${ERROR_MESSAGES[error.code] ?? error.message} (${error.code})`
   }
   if (error instanceof Error) return error.message
   return 'Une erreur inconnue est survenue.'

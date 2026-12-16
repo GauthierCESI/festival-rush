@@ -143,6 +143,9 @@ code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-siz
 .card__meta div, .detail__info div { display: flex; justify-content: space-between; gap: 1rem; }
 .card__meta dt, .detail__info dt { color: var(--color-muted); }
 .card__meta dd, .detail__info dd { margin: 0; text-align: right; font-weight: 500; }
+.summary { margin: 0.5rem 0; display: grid; gap: 0.25rem; max-width: 24rem; }
+.summary div { display: flex; justify-content: space-between; gap: 1rem; }
+.summary dd { margin: 0; text-align: right; }
 .card__cta { margin-top: auto; }
 
 /* Detail */
