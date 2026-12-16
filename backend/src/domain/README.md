@@ -4,29 +4,21 @@ Ce dossier contient **uniquement du code métier pur** : pas d'Express, pas de `
 pas de `process.env` hors `clock.ts`, pas de `new Date()` (utiliser le `Clock` injecté).
 C'est la cible de StrykerJS (`npm run test:mutation` mute `src/domain/**/*.ts`, sauf `types.ts`).
 
-## Fourni par le starter
+## Modules
 
-| Fichier      | Rôle                                                                 |
-| ------------ | -------------------------------------------------------------------- |
-| `clock.ts`   | Horloge injectable (`Clock`, `createClock`, `createFixedClock`).     |
-| `errors.ts`  | Contrat d'erreur (`ErrorCode`, `AppError`, statuts HTTP associés).   |
-| `types.ts`   | DTO (`EventDto`, `ReservationDto`…), `PaymentOutcome`, ports.        |
+| Module                | Règles                       | Responsabilité                                                                                     |
+| --------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `clock.ts`            | RG04, RG08 (horloge)         | Horloge injectable (`Clock`, `createClock` lisant `FESTIVAL_NOW`, `createFixedClock`). Seul module autorisé à lire `process.env`. |
+| `errors.ts`           | contrat §6.3                 | `ErrorCode`, `ERROR_STATUS_BY_CODE`, `AppError.of(code, message)`, `isAppError`.                   |
+| `types.ts`            | —                            | DTO (`EventDto`, `ReservationDto`, `PromoCodeRecord`), `PaymentOutcome`, `ReservationStatus`, port `EventRepository`. Exclu de StrykerJS (types seuls). |
+| `validation.ts`       | RG02, RG09, RG11             | Validation des entrées (`400 INVALID_INPUT`) : `customerId`, quantité entière `[1..5]`, `promoCode`, `paymentOutcome` ; extraction des seuls champs autorisés (prix client ignoré). |
+| `pricing.ts`          | RG03, RG09                   | Sous-total, remise half-up appliquée une seule fois, total en centimes entiers.                    |
+| `reservationRules.ts` | RG01, RG02, RG04, RG06–RG08  | Code promo (inconnu/expiré, `now < expiresAt`), limite de 5 billets confirmés, stock, paiement refusé, annulation (déjà annulée, ≥ 48 h écoulées). |
 
-## À ajouter en TDD (Missions 2 & 3)
-
-Chaque module naît d'un test rouge dans `tests/unit/domain/` (RED → GREEN → REFACTOR).
-Découpage suggéré (libre à vous de l'adapter) :
-
-| Module suggéré              | Règles   | Responsabilité                                                        |
-| --------------------------- | -------- | --------------------------------------------------------------------- |
-| `pricing.ts`                | RG01–RG03 | Sous-total, remise, total en centimes (arrondis, bornes).             |
-| `promoCode.ts`              | RG04–RG05 | Validation d'un code promo (existence, expiration via `Clock`).       |
-| `reservationRules.ts`       | RG06–RG08 | Quantité 1–5, limite par client, stock disponible.                    |
-| `cancellation.ts`           | RG09–RG10 | Annulation : déjà annulée, fenêtre d'annulation (48 h, via `Clock`).  |
-| `reservationService.ts`     | RG11      | Orchestration + contrôle de concurrence (transaction / verrou).       |
-
-> Référez-vous à l'énoncé pour le libellé exact de chaque règle RG01–RG11.
-> Les erreurs métier se lèvent avec `AppError.of('CODE', 'message')`.
+Règles hors domaine pur : l'ordre des contrôles §6.4, la restitution du stock (RG05), l'absence
+d'effet de bord (RG07) et l'atomicité sous concurrence (RG10, transaction + `SELECT … FOR UPDATE`)
+sont orchestrés par `src/application/reservationService.ts` ; la persistance et le filtrage par
+client (RG11) vivent dans `src/infrastructure/repositories/pgReservationStore.ts`.
 
 ## Conventions
 

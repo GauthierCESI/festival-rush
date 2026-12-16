@@ -3,7 +3,26 @@ import pg from 'pg';
 export const DEFAULT_DATABASE_URL = 'postgres://festival:festival@localhost:5432/festival_rush';
 
 export function createPool(connectionString: string = process.env.DATABASE_URL || DEFAULT_DATABASE_URL): pg.Pool {
-  return new pg.Pool({ connectionString });
+  return new pg.Pool({ connectionString, max: 20, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
+}
+
+/**
+ * Exécute `work` dans une transaction sur une connexion dédiée du pool :
+ * `BEGIN` → travail → `COMMIT`, ou `ROLLBACK` (erreur relancée) ; la connexion est toujours libérée.
+ */
+export async function withPgTransaction<T>(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /** Sous-ensemble de `pg.Pool` / `pg.PoolClient` utilisé pour exécuter des requêtes. */

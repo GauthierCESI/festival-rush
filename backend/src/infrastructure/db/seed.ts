@@ -1,24 +1,17 @@
 import type pg from 'pg';
 import { insertFixtures } from './fixtures.js';
+import { withPgTransaction } from './pool.js';
 import { initSchema } from './schema.js';
 
 // Verrou consultatif partagé : évite que deux processus seedent / réinitialisent en même temps.
 const SEED_LOCK_KEY = 20300601;
 
-async function inTransaction<T>(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+/** Transaction sérialisée par le verrou consultatif de seed. */
+function inTransaction<T>(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  return withPgTransaction(pool, async (client) => {
     await client.query('SELECT pg_advisory_xact_lock($1)', [SEED_LOCK_KEY]);
-    const result = await work(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+    return work(client);
+  });
 }
 
 /**

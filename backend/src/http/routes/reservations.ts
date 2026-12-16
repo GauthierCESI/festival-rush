@@ -1,30 +1,20 @@
 import { Router } from 'express';
-import type { Clock } from '../../domain/clock.js';
-import { AppError } from '../../domain/errors.js';
-import type { EventRepository } from '../../domain/types.js';
+import type { ReservationService } from '../../application/reservationService.js';
 
-export interface ReservationsRouterDeps {
-  clock: Clock;
-  eventRepository: EventRepository;
-}
-
-/**
- * STARTER — routes volontairement non implémentées (501).
- * Elles seront branchées sur les modules métier écrits en TDD (Missions 2 & 3, RG01–RG11).
- */
-export function createReservationsRouter(_deps: ReservationsRouterDeps): Router {
+/** Routes minces : parsing HTTP → cas d'usage → statut. Les règles vivent dans le domaine. */
+export function createReservationsRouter(service: ReservationService): Router {
   const router = Router();
 
-  router.post('/', () => {
-    throw AppError.of('NOT_IMPLEMENTED', 'Réservation non implémentée (starter).');
+  router.post('/', async (req, res) => {
+    res.status(201).json(await service.createReservation(req.body));
   });
 
-  router.get('/', () => {
-    throw AppError.of('NOT_IMPLEMENTED', 'Consultation des réservations non implémentée (starter).');
+  router.get('/', async (req, res) => {
+    res.status(200).json(await service.listReservations(req.query.customerId));
   });
 
-  router.post('/:id/cancel', () => {
-    throw AppError.of('NOT_IMPLEMENTED', 'Annulation non implémentée (starter).');
+  router.post('/:id/cancel', async (req, res) => {
+    res.status(200).json(await service.cancelReservation(req.params.id, req.body));
   });
 
   return router;

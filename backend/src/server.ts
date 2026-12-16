@@ -3,10 +3,16 @@ import { createApp } from './http/app.js';
 import { createPool } from './infrastructure/db/pool.js';
 import { ensureDatabaseReady } from './infrastructure/db/seed.js';
 import { createPgHealthCheck, PgEventRepository } from './infrastructure/repositories/pgEventRepository.js';
+import { PgReservationStore } from './infrastructure/repositories/pgReservationStore.js';
 
 const port = Number(process.env.PORT ?? 3000);
 const pool = createPool();
 const clock = createClock();
+// CORS_ORIGIN="https://a.example,https://b.example" ; vide par défaut = même origine uniquement.
+const corsOrigins = (process.env.CORS_ORIGIN ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
 
 const seeded = await ensureDatabaseReady(pool);
 console.log(seeded ? 'Base vide : fixtures insérées.' : 'Base existante conservée (pas de reseed).');
@@ -14,7 +20,9 @@ console.log(seeded ? 'Base vide : fixtures insérées.' : 'Base existante conser
 const app = createApp({
   healthCheck: createPgHealthCheck(pool),
   eventRepository: new PgEventRepository(pool),
+  reservationStore: new PgReservationStore(pool),
   clock,
+  corsOrigins,
 });
 
 const server = app.listen(port, () => {

@@ -1,5 +1,6 @@
+import type pg from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPool, DEFAULT_DATABASE_URL } from '../../../src/infrastructure/db/pool.js';
+import { createPool, DEFAULT_DATABASE_URL, withPgTransaction } from '../../../src/infrastructure/db/pool.js';
 
 const pools: Array<ReturnType<typeof createPool>> = [];
 afterEach(async () => {
@@ -20,5 +21,54 @@ describe('createPool', () => {
     pools.push(pool);
     expect(pool.options.connectionString).toBe(DEFAULT_DATABASE_URL);
     expect(DEFAULT_DATABASE_URL).toBe('postgres://festival:festival@localhost:5432/festival_rush');
+  });
+
+  it('borne explicitement le pool (taille, inactivité, délai de connexion)', () => {
+    const pool = createPool('postgres://u:p@db:5432/x');
+    pools.push(pool);
+    expect(pool.options.max).toBe(20);
+    expect(pool.options.idleTimeoutMillis).toBe(30_000);
+    expect(pool.options.connectionTimeoutMillis).toBe(10_000);
+  });
+});
+
+/** Faux pool qui enregistre le SQL exécuté sur la connexion empruntée. */
+function fakePool() {
+  const statements: string[] = [];
+  const release = vi.fn();
+  const client = {
+    query: vi.fn(async (sql: string) => {
+      statements.push(sql);
+      return { rows: [] };
+    }),
+    release,
+  };
+  const pool = { connect: vi.fn(async () => client) } as unknown as pg.Pool;
+  return { pool, client, statements, release };
+}
+
+describe('withPgTransaction', () => {
+  it('BEGIN → travail sur la connexion → COMMIT, renvoie le résultat et libère la connexion', async () => {
+    const { pool, client, statements, release } = fakePool();
+    const work = vi.fn(async (c: pg.PoolClient) => {
+      await c.query('SELECT 1');
+      return 42;
+    });
+    await expect(withPgTransaction(pool, work)).resolves.toBe(42);
+    expect(work).toHaveBeenCalledWith(client);
+    expect(statements).toEqual(['BEGIN', 'SELECT 1', 'COMMIT']);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it('ROLLBACK, relance l’erreur d’origine et libère la connexion en cas d’échec', async () => {
+    const { pool, statements, release } = fakePool();
+    const failure = new Error('boom');
+    await expect(
+      withPgTransaction(pool, async () => {
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
+    expect(statements).toEqual(['BEGIN', 'ROLLBACK']);
+    expect(release).toHaveBeenCalledOnce();
   });
 });

@@ -26,7 +26,7 @@ export function toEventDto(row: EventRow): EventDto {
   };
 }
 
-const EVENT_COLUMNS = 'id, name, starts_at, unit_price_cents, capacity, available_stock';
+export const EVENT_COLUMNS = 'id, name, starts_at, unit_price_cents, capacity, available_stock';
 
 export class PgEventRepository implements EventRepository {
   constructor(private readonly db: Queryable) {}

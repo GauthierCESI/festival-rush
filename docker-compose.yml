@@ -24,6 +24,7 @@ services:
       PORT: "3000"
       DATABASE_URL: postgres://${POSTGRES_USER:-festival}:${POSTGRES_PASSWORD:-festival}@db:5432/${POSTGRES_DB:-festival_rush}
       FESTIVAL_NOW: ${FESTIVAL_NOW:-2030-06-01T10:00:00Z}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
 
   frontend:
     build: ./frontend
