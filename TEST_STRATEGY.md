@@ -3,7 +3,7 @@
 > Document vivant : il évolue tout au long du TP au fil des nouvelles exigences, des anomalies découvertes et des mesures qualité (voir §6 Journal d'évolution).
 
 **Équipe :** Équipe Festival Rush (2 développeurs)  
-**Version :** 1.0 — Mission 1 (stratégie initiale avant développement métier)  
+**Version :** 1.4 — Fin Jour 1 (Missions 1, 3, 4, 5, 6 ; Mission 2 réservée au cours)  
 **Date :** 2026-12-16
 
 ---
@@ -152,3 +152,7 @@ Tout manquement sur les points 1 ou 2 entraîne un **NO-GO immédiat**. Un écar
 |---|---|---|---|
 | 2026-12-16 | Starter | Création du gabarit initial (`v0.1`) | Initialisation du dépôt starter |
 | 2026-12-16 | Équipe | Rédaction complète de la stratégie de tests (`v1.0` — Mission 1) : risques, matrice RG01–RG11, invariants, limites de chaque niveau de tests, horloge/isolation et critères Go/No-Go | Formaliser la stratégie avant le démarrage du développement TDD |
+| 2026-12-16 | Équipe | Complétion de `CLAUDE.md` et implémentation TDD de RG01–RG11 + UI F01–F05 (`v1.1` — Mission 3) | Encadrer les agents IA (RED → GREEN → REFACTOR) et couvrir le périmètre fonctionnel initial |
+| 2026-12-16 | Équipe | Audit couverture & mutation StrykerJS (`v1.2` — Mission 4) : couverture >= 99 % backend/frontend, score StrykerJS porté de 99,53 % à 100 % après élimination du mutant équivalent `validation.ts` | Valider la pertinence des assertions au-delà de la simple couverture de lignes |
+| 2026-12-16 | Équipe | Ajout des suites d'intégration et concurrence PostgreSQL réel (`v1.3` — Mission 5, 52 tests + contrôle SQL des 4 invariants), BDD (14 scénarios), E2E Playwright (6 parcours) et k6 (`rush-concurrency.js`) | Prouver la persistance, l'absence d'effets de bord et les invariants métier sous concurrence réelle |
+| 2026-12-16 | Équipe | Revue qualité, déduplication (`0,00 %` clones) et durcissement sécurité (`CORS_ORIGIN`, limite JSON 16 ko, timeouts pool PG) documentés dans `QUALITY_REPORT.md` (`v1.4` — Mission 6) | Réinvestir SOLID / Clean Code et anticiper les Security Hotspots Sonar |
