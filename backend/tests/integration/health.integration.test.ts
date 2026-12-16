@@ -11,11 +11,13 @@ import { createApp } from '../../src/http/app.js';
 import { createPool } from '../../src/infrastructure/db/pool.js';
 import { ensureDatabaseReady, resetDatabase } from '../../src/infrastructure/db/seed.js';
 import { createPgHealthCheck, PgEventRepository } from '../../src/infrastructure/repositories/pgEventRepository.js';
+import { PgReservationStore } from '../../src/infrastructure/repositories/pgReservationStore.js';
 
 const pool: pg.Pool = createPool();
 const app = createApp({
   healthCheck: createPgHealthCheck(pool),
   eventRepository: new PgEventRepository(pool),
+  reservationStore: new PgReservationStore(pool),
   clock: createClock(),
 });
 
