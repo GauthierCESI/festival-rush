@@ -31,6 +31,21 @@ async function fillAndSubmit(
 
 const submitButton = (wrapper: Wrapper) => wrapper.get('button[type="submit"]')
 
+/**
+ * Attend que le devis soit stabilisé (horloge simulée) : on laisse d'abord Vue planifier le minuteur
+ * (chargement + watch), puis on exécute tous les minuteurs en attente, jusqu'à ce qu'il n'en reste aucun.
+ * Un seul pas fixe de QUOTE_DEBOUNCE_MS était instable sous Node 22 : un minuteur planifié pendant le pas
+ * partait en retard et produisait un appel « fantôme » compté dans l'assertion suivante.
+ */
+async function settleQuote(): Promise<void> {
+  for (let round = 0; round < 10; round += 1) {
+    await flushPromises()
+    if (vi.getTimerCount() === 0) return
+    await vi.advanceTimersByTimeAsync(QUOTE_DEBOUNCE_MS)
+  }
+  throw new Error('Le devis ne se stabilise pas (minuteurs toujours en attente).')
+}
+
 describe('EventDetailView', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -221,10 +236,6 @@ describe('EventDetailView', () => {
       vi.useRealTimers()
     })
 
-    async function settleQuote(): Promise<void> {
-      await vi.advanceTimersByTimeAsync(QUOTE_DEBOUNCE_MS)
-      await flushPromises()
-    }
 
     it('affiche le total à payer calculé par le serveur, remise FESTIVAL10 incluse', async () => {
       vi.mocked(quoteReservation).mockResolvedValue({
@@ -293,7 +304,6 @@ describe('EventDetailView', () => {
       await fillAndSubmit(wrapper, { payment: 'declined' })
       await flushPromises()
       expect(document.activeElement).toBe(wrapper.get('[data-testid="submit-error"]').element)
-      wrapper.unmount()
     })
 
     it('WCAG 2.4.3 — après un succès, le focus va sur la confirmation', async () => {
@@ -302,7 +312,6 @@ describe('EventDetailView', () => {
       await fillAndSubmit(wrapper)
       await flushPromises()
       expect(document.activeElement).toBe(wrapper.get('[data-testid="confirmation"]').element)
-      wrapper.unmount()
     })
 
     it('ne redemande pas de devis quand seul le stock affiché change (même saisie)', async () => {
@@ -311,14 +320,11 @@ describe('EventDetailView', () => {
         vi.mocked(createReservation).mockResolvedValue(makeReservation())
         vi.mocked(getEvent).mockResolvedValueOnce(makeEvent()).mockResolvedValue(makeEvent({ availableStock: 498 }))
         const wrapper = await mountView()
-        await vi.advanceTimersByTimeAsync(QUOTE_DEBOUNCE_MS)
-        await flushPromises()
+        await settleQuote()
         const callsBefore = vi.mocked(quoteReservation).mock.calls.length
 
         await wrapper.get('form.booking').trigger('submit')
-        await flushPromises()
-        await vi.advanceTimersByTimeAsync(QUOTE_DEBOUNCE_MS)
-        await flushPromises()
+        await settleQuote()
 
         expect(wrapper.get('[data-testid="event-stock"]').text()).toBe('498 / 500')
         expect(vi.mocked(quoteReservation).mock.calls.length).toBe(callsBefore)

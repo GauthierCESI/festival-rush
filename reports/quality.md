@@ -57,6 +57,17 @@ Extraction de `withPgTransaction` (clone de 10 lignes supprimé), composant `Eve
 CORS limité à `CORS_ORIGIN` (plus de `*`), `express.json({ limit: '16kb' })` (corps de 17 ko refusé, vérifié en
 recette), pool PostgreSQL borné, `x-powered-by` désactivé, `errorHandler` sans trace technique.
 
-## 4. Contrôles automatiques (état final)
+## 4. Test instable analysé (1ʳᵉ exécution de la CI GitHub, run `50321036775`)
+
+| Étape | Constat |
+|---|---|
+| Symptôme | Job `frontend` en échec : `EventDetailView.spec.ts` « ne redemande pas de devis… » → `expected 2 to be 1`. Vert en local (Node 24). |
+| Reproduction | Même commande que la CI sous **Node 22** avec couverture : 6 échecs sur 12, jamais les mêmes tests. |
+| 1ʳᵉ hypothèse (insuffisante) | Pas d'horloge simulée trop court → helper `settleQuote()` qui vide les minuteurs jusqu'à stabilité. Toujours instable (6/12). |
+| Cause réelle | **Fuite entre tests** : des vues montées par des tests précédents n'étaient jamais démontées ; leur minuteur de devis réel (300 ms) appelait le mock `quoteReservation` pendant le test suivant. Échec dépendant de la vitesse de la machine. |
+| Correction | `enableAutoUnmount(afterEach)` dans `frontend/src/__tests__/setup.ts` : chaque composant est démonté, ce qui annule son minuteur (`onScopeDispose`). Aucune assertion modifiée, aucune relance automatique ajoutée. |
+| Vérification | 0 échec sur 20 exécutions (15 × Node 22 + couverture, 5 × Node 24). |
+
+## 5. Contrôles automatiques (état final)
 
 `npm run lint` 0 erreur 0 avertissement · `npm run typecheck` (backend, frontend, BDD, E2E) 0 erreur · `npm run build` OK.

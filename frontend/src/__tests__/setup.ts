@@ -13,3 +13,13 @@ if (typeof jsdom !== 'undefined') {
     })
   }
 }
+
+/**
+ * Isolation entre tests : chaque composant monté est démonté après le test. Sans cela, un composant
+ * resté monté gardait un minuteur de devis (300 ms) actif qui appelait le mock `quoteReservation`
+ * pendant le test suivant (échec instable observé en CI sous Node 22).
+ */
+import { enableAutoUnmount } from '@vue/test-utils'
+import { afterEach } from 'vitest'
+
+enableAutoUnmount(afterEach)
