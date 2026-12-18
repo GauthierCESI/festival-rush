@@ -1,5 +1,7 @@
 # Festival Rush
 
+[![CI](https://github.com/GauthierCESI/festival-rush/actions/workflows/ci.yml/badge.svg)](https://github.com/GauthierCESI/festival-rush/actions/workflows/ci.yml)
+
 Application de billetterie (TP « Stratégie de tests et assurance qualité logicielle à l'ère de l'IA »).
 Le public consulte des événements, réserve des places (code promo `FESTIVAL10`, paiement simulé)
 et peut consulter / annuler ses réservations.
@@ -86,4 +88,4 @@ et `.github/workflows/quality-manual.yml` (mutation + k6, déclenchement manuel)
 - **Mission 2 (TDD manuel)** : à réaliser par l'équipe sans IA (cadre prêt dans `reports/tdd.md`).
 - **Phase BREAK** : aucune recette croisée d'autres équipes pour l'instant (`reports/bugs/README.md`).
 - **BUG-10** : routes `/api` inconnues renvoyées en HTML, en attente de décision PO.
-- La pipeline GitHub Actions n'a pas encore été exécutée sur GitHub (dépôt sans remote au 18/12/2026).
+- Analyse Sonar non branchée en CI (job présent, actif dès qu'un secret `SONAR_TOKEN` et une variable `SONAR_HOST_URL` sont configurés) ; analyse locale documentée dans `reports/quality.md`.

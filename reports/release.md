@@ -2,7 +2,7 @@
 
 | Élément | Valeur |
 |---|---|
-| Commit évalué | Base `9d3835a` + modifications du 18/12/2026 (référence du commit de livraison à reporter ici après commit) |
+| Commit évalué | **`73b6a57`** sur `main` — https://github.com/GauthierCESI/festival-rush |
 | Environnement | Stack Docker Compose locale reconstruite, `db:reset` (détails : `reports/performance.md` §1) |
 | Critères | `TEST_STRATEGY.md` §5 « Critères Go / No-Go » |
 
@@ -22,7 +22,8 @@
 | Concurrence k6 | `perf/rush-concurrency.js`, `perf/same-customer-concurrency.js` | ✅ 10/90 et 5/95, 0 erreur, invariants OK |
 | Charge k6 (100 VUs) | `perf/load-consultation.js` | ✅ p95 13,6 ms, 0 % erreur ; stress 0 % erreur |
 | Sonar | SonarQube local | ✅ Quality Gate réussi ; fiabilité, sécurité et maintenabilité **A** ; duplication 0 % ; couverture 97,9 % |
-| **CI GitHub Actions** | `.github/workflows/ci.yml` | ⚠️ **Non exécutée** : le dépôt local n'a pas de remote. YAML validé, commandes rejouées localement. |
+| **CI GitHub Actions** | `.github/workflows/ci.yml`, run `50322421600` | ✅ Les 4 jobs sont verts : `backend` (lint, types, build, unitaires + couverture, intégration PostgreSQL), `frontend`, `acceptance` (stack Docker : BDD, E2E, a11y) et `sonar` (scan sauté : `SONAR_TOKEN` non configuré, analyse locale ci-dessus) |
+| Historique CI | run `50321036775` (commit `27f7d7b`) | ❌ Test frontend instable, analysé et corrigé dans `73b6a57` (`reports/quality.md` §4) |
 
 ## 2. Défauts résiduels
 
@@ -36,9 +37,10 @@
 
 ## 3. Décision
 
-**GO sous condition.** Les preuves couvrent les critères bloquants : aucune anomalie bloquante ou majeure ouverte sur
+**GO.** Les preuves couvrent les critères bloquants : aucune anomalie bloquante ou majeure ouverte sur
 RG01–RG11 et le contrat, invariants démontrés sous concurrence (tests d'intégration, k6 et SQL), qualité de la suite
 démontrée (couverture et mutation), parcours BDD/E2E/a11y verts sur une stack fraîche.
 
-**Condition levant la réserve** : pousser le commit de livraison et obtenir la pipeline GitHub Actions verte (jobs
-`backend`, `frontend`, `acceptance`). Si un job échoue, la décision passe à **NO GO** jusqu'à correction.
+La réserve initiale (pipeline GitHub Actions jamais exécutée) est levée : run `50322421600` vert sur `73b6a57`.
+Toute régression de la CI sur un commit ultérieur repasse la décision à **NO GO** jusqu'à correction.
+Points restant hors produit : Mission 2 (TDD manuel), BUG-10 en attente du PO, Sonar non branché en CI.
