@@ -80,8 +80,8 @@ et `.github/workflows/quality-manual.yml` (mutation + k6, déclenchement manuel)
 
 | Membre | Rôle(s) |
 |---|---|
-| _À compléter_ | |
-| _À compléter_ | |
+| Gauthier ANTOINE | Développement, tests et qualité |
+| Marius ROELLY | Développement, tests et qualité |
 
 ## Fonctionnalités / livrables incomplets
 
