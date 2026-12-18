@@ -10,6 +10,9 @@ docker compose exec -T backend npm run db:reset
 | Script | Rôle |
 |---|---|
 | `perf/smoke.js` | Fumée en lecture : `GET /api/health` et `GET /api/events` (2 VUs, 15 s). |
+| `perf/load-consultation.js` | **Mission 10 — expérience 1** : montée 0 → 100 VUs (liste + détail, 1 s de réflexion) ; `THINK=0` pour la variante stress. |
+| `perf/same-customer-concurrency.js` | **Mission 10 — expérience 2b** : 100 demandes simultanées d'un même client → exactement 5 × 201, 95 × 409 `CUSTOMER_LIMIT_EXCEEDED`. |
+| `perf/check-invariants.sql` | Contrôle SQL des invariants §5.3 après un tir. |
 | `perf/rush-concurrency.js` | Rush concurrent sur `POST /api/reservations` pour `rush-festival` (10 places) : 50 VUs, 200 tentatives d'1 billet, `customerId` unique par VU/itération (`k6user_<run>_<VU>_<ITER>`). |
 
 ## k6 installé localement
@@ -31,6 +34,8 @@ toutes les tentatives suivantes sont des refus 409 et l'invariant « stock épui
 # Linux
 docker run --rm -i --network host -e APP_URL=http://localhost:8080 grafana/k6 run - < perf/smoke.js
 docker run --rm -i --network host -e APP_URL=http://localhost:8080 grafana/k6 run - < perf/rush-concurrency.js
+# 100 clients distincts × 1 billet (consigne Mission 10)
+docker run --rm -i -e APP_URL=http://host.docker.internal:8080 -e VUS=100 -e ITERATIONS=100 grafana/k6 run - < perf/rush-concurrency.js
 # Windows / macOS (Docker Desktop)
 docker run --rm -i -e APP_URL=http://host.docker.internal:8080 grafana/k6 run - < perf/smoke.js
 docker run --rm -i -e APP_URL=http://host.docker.internal:8080 grafana/k6 run - < perf/rush-concurrency.js
