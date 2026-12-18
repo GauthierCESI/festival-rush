@@ -38,6 +38,14 @@ export class InMemoryReservationStore implements ReservationStore {
     return this.state.reservations.map((reservation) => ({ ...reservation }));
   }
 
+  async findEvent(eventId: string): Promise<EventDto | null> {
+    return this.event(eventId) ?? null;
+  }
+
+  async findPromoCode(code: string): Promise<PromoCodeRecord | null> {
+    return this.promoCodes.find((promo) => promo.code === code) ?? null;
+  }
+
   async findByCustomer(customerId: string): Promise<ReservationDto[]> {
     return this.allReservations().filter((reservation) => reservation.customerId === customerId);
   }
@@ -56,15 +64,12 @@ export class InMemoryReservationStore implements ReservationStore {
   }
 
   private transactionOn(draft: State): ReservationTransaction {
-    const promoCodes = this.promoCodes;
     return {
       async lockEvent(eventId) {
         const event = draft.events.get(eventId);
         return event ? { ...event } : null;
       },
-      async findPromoCode(code) {
-        return promoCodes.find((promo) => promo.code === code) ?? null;
-      },
+      findPromoCode: (code) => this.findPromoCode(code),
       async sumConfirmedQuantity(eventId, customerId) {
         return draft.reservations
           .filter((r) => r.eventId === eventId && r.customerId === customerId && r.status === 'CONFIRMED')

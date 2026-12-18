@@ -7,6 +7,11 @@ import EventMeta from '../components/EventMeta.vue'
 import StockBadge from '../components/StockBadge.vue'
 
 const events = ref<EventItem[]>([])
+
+/** Texte visible du lien ; repris au début du nom accessible (WCAG 2.5.3 « Label in Name »). */
+function ctaLabel(event: EventItem): string {
+  return event.availableStock === 0 ? 'Voir le détail' : 'Voir et réserver'
+}
 const loading = ref(true)
 const errorMessage = ref('')
 
@@ -50,9 +55,9 @@ onMounted(load)
           <RouterLink
             :to="{ name: 'event-detail', params: { id: event.id } }"
             class="btn card__cta"
-            :aria-label="`${event.availableStock === 0 ? 'Voir' : 'Voir et réserver'} : ${event.name}`"
+            :aria-label="`${ctaLabel(event)} : ${event.name}`"
           >
-            {{ event.availableStock === 0 ? 'Voir le détail' : 'Voir et réserver' }}
+            {{ ctaLabel(event) }}
           </RouterLink>
         </article>
       </li>

@@ -41,6 +41,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm run build
       - name: Unit tests with coverage
         run: npm run test:coverage
@@ -70,6 +71,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm run build
       - name: Unit tests with coverage
         run: npm run test:coverage
@@ -79,3 +81,74 @@ jobs:
           name: frontend-coverage
           path: frontend/coverage
           if-no-files-found: ignore
+
+  acceptance:
+    name: Stack Docker — BDD (Cucumber), E2E et accessibilité (Playwright)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Start application (db, backend, frontend)
+        run: docker compose up --build -d --wait db backend frontend
+      - name: Wait for /api/health
+        run: |
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/api/health && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - name: Reset fixtures
+        run: docker compose exec -T backend npm run db:reset
+      - run: npm ci
+      - name: Typecheck BDD + E2E
+        run: npx tsc -p bdd/tsconfig.json && npx tsc -p e2e/tsconfig.json
+      - run: npx playwright install --with-deps chromium
+      - name: BDD (Cucumber)
+        run: npm run test:bdd
+      - name: E2E (Playwright)
+        run: npm run test:e2e
+      - name: Accessibility (axe-core + clavier)
+        run: npm run test:a11y
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-reports
+          path: |
+            playwright-report
+            reports/bdd
+          if-no-files-found: ignore
+      - name: Docker logs on failure
+        if: failure()
+        run: docker compose logs
+
+  sonar:
+    name: Analyse Sonar (si SONAR_TOKEN est configuré)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        if: env.SONAR_TOKEN != ''
+        with:
+          name: backend-coverage
+          path: backend/coverage
+      - uses: actions/download-artifact@v4
+        if: env.SONAR_TOKEN != ''
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+      - name: SonarQube scan + Quality Gate
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v5
+        with:
+          args: -Dsonar.qualitygate.wait=true
+      - name: Sonar non configuré
+        if: env.SONAR_TOKEN == ''
+        run: echo "::notice::SONAR_TOKEN absent — analyse Sonar locale documentée dans reports/quality.md"

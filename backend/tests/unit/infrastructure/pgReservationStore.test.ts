@@ -199,3 +199,32 @@ describe('PgReservationStore.findByCustomer', () => {
     expect(query).toHaveBeenCalledWith(expect.stringMatching(/WHERE customer_id = \$1 ORDER BY created_at, id/), ['alice']);
   });
 });
+
+describe('PgReservationStore — lectures sans verrou du devis (F02)', () => {
+  it('findEvent lit l’événement sans FOR UPDATE ; null si absent', async () => {
+    const eventRow = {
+      id: 'summer-festival',
+      name: 'Summer Music Festival',
+      starts_at: new Date('2030-06-15T18:00:00Z'),
+      unit_price_cents: 4995,
+      capacity: 500,
+      available_stock: 500,
+    };
+    const { pool, query } = fakePool((_sql, params) => (params?.[0] === 'summer-festival' ? [eventRow] : []));
+    const store = new PgReservationStore(pool);
+    expect(await store.findEvent('summer-festival')).toMatchObject({ id: 'summer-festival', unitPriceCents: 4995 });
+    expect(await store.findEvent('nope')).toBeNull();
+    expect(query).not.toHaveBeenCalledWith(expect.stringMatching(/FOR UPDATE/), expect.anything());
+  });
+
+  it('findPromoCode convertit la ligne ; null si code inconnu (comparaison exacte, sensible à la casse)', async () => {
+    const expiresAt = new Date('2030-06-30T00:00:00Z');
+    const { pool, query } = fakePool((_sql, params) =>
+      params?.[0] === 'FESTIVAL10' ? [{ code: 'FESTIVAL10', discount_percent: 10, expires_at: expiresAt }] : [],
+    );
+    const store = new PgReservationStore(pool);
+    expect(await store.findPromoCode('FESTIVAL10')).toEqual({ code: 'FESTIVAL10', discountPercent: 10, expiresAt });
+    expect(await store.findPromoCode('festival10')).toBeNull();
+    expect(query).toHaveBeenCalledWith(expect.stringMatching(/WHERE code = \$1/), ['FESTIVAL10']);
+  });
+});

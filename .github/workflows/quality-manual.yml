@@ -1,0 +1,58 @@
+name: Contrôles coûteux (manuel)
+
+# Mutation (StrykerJS) et charge (k6) : déclenchés à la demande (§9 du sujet).
+on:
+  workflow_dispatch:
+    inputs:
+      run_mutation:
+        description: Lancer StrykerJS
+        type: boolean
+        default: true
+      run_performance:
+        description: Lancer les tirs k6 (consultation + concurrence)
+        type: boolean
+        default: true
+
+jobs:
+  mutation:
+    if: inputs.run_mutation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run test:mutation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: backend/reports/mutation
+
+  performance:
+    if: inputs.run_performance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d --wait db backend frontend
+      - uses: grafana/setup-k6-action@v1
+      - name: Concurrence — 100 clients distincts, 10 places
+        run: |
+          docker compose exec -T backend npm run db:reset
+          VUS=100 ITERATIONS=100 k6 run perf/rush-concurrency.js
+      - name: Concurrence — 100 demandes d'un même client
+        run: |
+          docker compose exec -T backend npm run db:reset
+          k6 run perf/same-customer-concurrency.js
+      - name: Invariants SQL après concurrence
+        run: docker compose exec -T db psql -U festival -d festival_rush -v ON_ERROR_STOP=1 < perf/check-invariants.sql
+      - name: Charge de consultation (montée à 100 VUs)
+        run: |
+          docker compose exec -T backend npm run db:reset
+          k6 run perf/load-consultation.js

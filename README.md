@@ -39,21 +39,51 @@ Application : <http://localhost:8080> (frontend à la racine, API sous `/api`). 
 | POST | `/api/reservations` | 201 |
 | GET | `/api/reservations?customerId=alice` | 200 |
 | POST | `/api/reservations/:id/cancel` | 200 |
+| POST | `/api/reservations/quote` | 200 — devis (prix total avant confirmation, lecture seule ; ajout équipe, voir `REQUIREMENTS.md`) |
 
 Contrat détaillé (formes JSON, codes d'erreur, fixtures) : voir [`CLAUDE.md`](CLAUDE.md).
 
-## Tests
+## Tests et contrôles qualité
 
-```bash
-npm install                 # outils QA racine (Cucumber, Playwright…)
-npm run lint                # ESLint backend + frontend
-npm test                    # tests unitaires backend + frontend
-npm run test:coverage       # couverture
-npm run test:mutation       # StrykerJS (backend, périmètre métier)
-npm run test:integration    # API + PostgreSQL réel
-npm run test:bdd            # Cucumber (application démarrée)
-npx playwright install chromium && npm run test:e2e   # Playwright (application démarrée)
-k6 run perf/smoke.js        # performance (voir perf/README.md)
-```
+Prérequis communs : `npm install` à la racine **et** dans `backend/` et `frontend/` (`npm --prefix backend ci`, `npm --prefix frontend ci`).
 
-Stratégie de tests : [`TEST_STRATEGY.md`](TEST_STRATEGY.md).
+| Commande (racine) | Rôle | Prérequis |
+|---|---|---|
+| `npm run lint` | ESLint backend + frontend | — |
+| `npm run typecheck` | TypeScript : backend, frontend, BDD, E2E | — |
+| `npm run build` | Compilation backend + frontend | — |
+| `npm run test:unit` | Tests unitaires (Vitest) | — |
+| `npm run test:coverage` | Unitaires + LCOV (`backend/coverage`, `frontend/coverage`) | — |
+| `npm run test:mutation` | StrykerJS (`backend/reports/mutation/`) | — |
+| `npm run db:test:up` puis `npm run test:integration` | API + PostgreSQL réel **isolé** (port 5433, base `*_test` obligatoire) | Docker |
+| `npm run test:bdd` | Cucumber (20 scénarios ; `npx cucumber-js --config bdd/cucumber.mjs --tags @BDD01`…) | Application démarrée + `db:reset` |
+| `npm run test:e2e` | Playwright, parcours fonctionnels | idem + `npx playwright install chromium` |
+| `npm run test:a11y` | axe-core + navigation clavier | idem |
+| `npm run test:perf:load` | k6 : charge de consultation (100 VUs) via Docker | Application démarrée |
+
+Autres tirs k6 (concurrence, invariants SQL) : voir [`perf/README.md`](perf/README.md) et [`reports/performance.md`](reports/performance.md).
+CI : `.github/workflows/ci.yml` (lint, types, unitaires + couverture, intégration, build, BDD/E2E/a11y, Sonar si `SONAR_TOKEN`)
+et `.github/workflows/quality-manual.yml` (mutation + k6, déclenchement manuel).
+
+## Documentation
+
+| Fichier | Contenu |
+|---|---|
+| [`REQUIREMENTS.md`](REQUIREMENTS.md) | Contrat, exemples, clarifications validées, questions ouvertes au PO |
+| [`TEST_STRATEGY.md`](TEST_STRATEGY.md) | Risques, niveaux de tests, traçabilité, CI, critères Go/No-Go |
+| [`CLAUDE.md`](CLAUDE.md) | Règles imposées à l'agent IA |
+| [`reports/`](reports/) | `tdd`, `mutation`, `quality`, `exploratory`, `ux-accessibility`, `performance`, `bugs/`, `release` |
+
+## Équipe
+
+| Membre | Rôle(s) |
+|---|---|
+| _À compléter_ | |
+| _À compléter_ | |
+
+## Fonctionnalités / livrables incomplets
+
+- **Mission 2 (TDD manuel)** : à réaliser par l'équipe sans IA (cadre prêt dans `reports/tdd.md`).
+- **Phase BREAK** : aucune recette croisée d'autres équipes pour l'instant (`reports/bugs/README.md`).
+- **BUG-10** : routes `/api` inconnues renvoyées en HTML, en attente de décision PO.
+- La pipeline GitHub Actions n'a pas encore été exécutée sur GitHub (dépôt sans remote au 18/12/2026).

@@ -24,6 +24,15 @@ async function reserve(
   }
 }
 
+async function reserveWithRawQuantity(world: ApiWorld, alias: string, quantity: unknown, eventId: string): Promise<void> {
+  await world.request('POST', '/api/reservations', {
+    eventId,
+    customerId: world.customerId(alias),
+    quantity,
+    paymentOutcome: 'accepted',
+  });
+}
+
 function lastReservationOf(world: ApiWorld, alias: string): Reservation {
   const reservation = world.lastReservationByCustomer.get(alias);
   assert.ok(reservation, `aucune réservation créée pour « ${alias} » dans ce scénario`);
@@ -69,6 +78,14 @@ Given(
 );
 
 // --- Actions ----------------------------------------------------------------
+
+When(
+  "le client {string} demande la quantité {string} pour l'événement {string}",
+  async function (this: ApiWorld, alias: string, rawQuantity: string, eventId: string) {
+    // La quantité est un littéral JSON (0, 6, 1.5, "2", null) envoyé tel quel : on teste le contrat, pas l'UI.
+    await reserveWithRawQuantity(this, alias, JSON.parse(rawQuantity) as unknown, eventId);
+  },
+);
 
 When(
   "le client {string} réserve {int} billet(s) pour l'événement {string}",

@@ -3,8 +3,8 @@
 > Document vivant : il évolue tout au long du TP au fil des nouvelles exigences, des anomalies découvertes et des mesures qualité (voir §6 Journal d'évolution).
 
 **Équipe :** Équipe Festival Rush (2 développeurs)  
-**Version :** 1.4 — Fin Jour 1 (Missions 1, 3, 4, 5, 6 ; Mission 2 réservée au cours)  
-**Date :** 2026-12-16
+**Version :** 2.0 — Jour 2 (Missions 1, 3 à 10 ; Mission 2 — TDD manuel — à réaliser par l'équipe)  
+**Date :** 2026-12-18
 
 ---
 
@@ -25,7 +25,9 @@ L'utilisation d'agents IA accélère la production de code et de tests, mais int
 | R5 | **Corruption du stock lors des annulations** (double annulation restituant deux fois les places, ou erreur sur le délai exact de 48 heures) | Élevé | Moyenne | **Élevée** | Tests unitaires avec horloge injectable `FESTIVAL_NOW` aux bornes (`48h00m00s` vs `47h59m59s`), tests d'intégration sur double annulation séquentielle et concurrente |
 | R6 | **Rupture d'isolation entre clients (`customerId`)** : consultation ou annulation d'une réservation appartenant à un autre client | Moyen | Moyenne | **Moyenne** | Tests API & intégration vérifiant `404 RESERVATION_NOT_FOUND` (sans fuite d'existence) et le filtrage strict de `GET /api/reservations` |
 | R7 | **Mauvaise validation des entrées / codes promo** (types JSON invalides comme `"2"`, `customerId` hors regex ou majuscules, code promo expiré/mauvaise casse, ordre des erreurs HTTP non conforme) | Moyen | Élevée | **Élevée** | Tests unitaires de validation, tests Supertest couvrant tous les codes erreur du contrat §6.4 et leur ordre de priorité |
-| R8 | **Dégradation IHM / accessibilité / double soumission** : bouton non désactivé pendant l'envoi, événement complet non identifiable, erreurs incompréhensibles sur mobile ou desktop | Moyen | Moyenne | **Moyenne** | Tests composants Vue (Vitest), tests E2E Playwright (desktop + mobile), audit accessibilité / revue UI |
+| R8 | **Dégradation IHM / accessibilité / double soumission** : bouton non désactivé pendant l'envoi, événement complet non identifiable, erreurs incompréhensibles sur mobile ou desktop, **prix total inconnu avant confirmation** | Moyen | Moyenne | **Moyenne** | Tests composants Vue (Vitest), tests E2E Playwright (desktop + mobile), `npm run test:a11y` (axe-core + clavier), audit Impeccable |
+| R9 | **Saturation de l'infrastructure à l'ouverture des ventes** (proxy, pool, ports) provoquant des erreurs techniques sans lien avec le métier | Élevé | Moyenne | **Élevée** | k6 consultation (palier 100 VUs + variante stress `THINK=0`), suivi CPU/sockets, journaux nginx |
+| R10 | **Secrets dans le code** ou configuration non sûre | Élevé | Faible | **Moyenne** | Analyse Sonar réelle (Quality Gate + notes globales), revue |
 
 ### Hors périmètre initial
 
@@ -82,6 +84,7 @@ Conformément au sujet (§4 et §6), les éléments suivants sont explicitement 
 | **Intégration** | Vitest + Supertest + PostgreSQL réel | Routes Express + services applicatifs + repositories + base PostgreSQL réelle (avec `db:reset` / fixtures) | Contrat HTTP complet (§6.2–6.4), codes erreur et leur ordre, persistance réelle, rollbacks sur refus, contraintes SQL, atomicité et concurrence (`Promise.all`) sur un même événement | Ne teste pas le reverse proxy Nginx, le rendu navigateur réel, le parcours visuel Vue, ni la tenue sous charge soutenue multi-VUs |
 | **BDD** | Cucumber.js / Gherkin | Scénarios métier clés rédigés en langage naturel (français) exécutés contre l'application démarrée (`APP_URL`) | Alignement entre les règles métier exprimées en langage métier (RG01–RG11) et le comportement observable du système déployé ; documentation vivante compréhensible par le métier | Ne remplace pas la granularité des tests unitaires sur toutes les valeurs limites, n'évalue pas la qualité interne du code, ni la montée en charge |
 | **E2E** | Playwright (Chromium) | Parcours complets dans un vrai navigateur sur `http://localhost:8080` (desktop et viewport mobile) | Intégration complète Frontend Vue + Nginx + Backend Express + PostgreSQL, parcours critiques (consultation, événement complet, réservation acceptée/refusée, consultation et annulation), prévention double-clic, états de chargement et messages utilisateur | Trop lent et coûteux pour couvrir toutes les combinaisons de règles métier ; ne prouve pas l'absence de race conditions sous forte charge ni la qualité architecturale du backend |
+| **Accessibilité** | axe-core + Playwright (`npm run test:a11y`) | 10 états d'écran desktop/mobile, lien d'évitement, parcours clavier, contraste mesuré de l'anneau de focus | Règles WCAG 2.1 A/AA automatisables, régressions de focus et de contraste | ~30–40 % des critères WCAG seulement ; pas de vrai lecteur d'écran |
 | **Performance & Concurrence** | k6 | Endpoints critiques (`/api/health`, `/api/events`, pics d'achat concurrents sur `/api/reservations`) | Temps de réponse (p95/p99), taux d'erreurs techniques (5xx) vs refus métier attendus (409/422), respect des invariants métier en base sous forte concurrence | Ne détecte pas les bugs fonctionnels hors scénarios scriptés, ni les défauts d'accessibilité ou d'IHM ; les résultats dépendent de la machine d'exécution |
 | **Qualité statique & Revue** | ESLint, TypeScript (`tsc`/`vue-tsc`), SonarQube, revue humaine | Ensemble du code `backend/src` et `frontend/src` | Typage strict, respect des conventions, absence de code mort, faible duplication (<= 3 %), complexité maîtrisée, détection précoce de bugs statiques et de Security Hotspots | Ne prouve pas que la logique métier implémentée est correcte, ni que l'application est exempte de vulnérabilités métier ou d'anomalies fonctionnelles |
 
@@ -128,10 +131,26 @@ Pipeline automatisée : `.github/workflows/ci.yml` (déclenchée sur chaque `pus
 | Tests unitaires + couverture (`v8`) | Automatique en CI (`backend` & `frontend`) | **100 % verts**, couverture **>= 80 %** sur le code applicatif évalué |
 | Tests de mutation (StrykerJS) | Local à chaque incrément métier + pré-release | **>= 85 %** sur `backend/src/domain/**/*.ts`, analyse documentée des mutants survivants |
 | Tests d'intégration PostgreSQL | Automatique en CI (service `postgres:16-alpine` + base `festival_rush_test`) | **100 % verts**, 0 effet de bord, invariants SQL vérifiés |
-| Tests BDD (Cucumber.js) | Contre stack Docker Compose (local / pré-release / CI dédiée Jour 2) | **100 % scénarios verts** |
-| Tests E2E (Playwright) | Contre stack Docker Compose (local / pré-release / CI dédiée Jour 2) | **100 % parcours critiques verts** (desktop + mobile) |
-| Tests de performance & concurrence (k6) | Pré-release contre stack Docker Compose | **0 % erreur technique (5xx)**, `p(95) < 500 ms` sur lectures, **100 % des invariants SQL respectés** après pic |
-| Analyse Sonar | Pré-release / CI Sonar | **Quality Gate réussi**, couverture >= 80 %, duplication <= 3 %, Fiabilité/Maintenabilité/Sécurité **A/A/A**, tous les **Security Hotspots revus** |
+| Tests BDD (Cucumber.js) | CI job `acceptance` (stack Docker Compose) | **100 % scénarios verts** ; BDD01–BDD06 tagués (`--tags @BDD0x`) |
+| Tests E2E (Playwright) | CI job `acceptance` | **100 % parcours critiques verts** (desktop + mobile) |
+| Accessibilité (axe-core + clavier) | CI job `acceptance` (`npm run test:a11y`) | **0 violation** WCAG 2.1 A/AA, focus ≥ 3:1 |
+| Tests de mutation | Workflow manuel `quality-manual.yml` | ≥ 85 % sur `src/domain` + `reservationService.ts` |
+| Tests de performance & concurrence (k6) | Workflow manuel `quality-manual.yml` | **0 % erreur technique**, `p(95) < 500 ms` à 100 VUs, 10/90 et 5/95 sur les tirs de concurrence, **invariants SQL** (`perf/check-invariants.sql`) |
+| Analyse Sonar | Job `sonar` (si `SONAR_TOKEN`) ; SonarQube local sinon | **Quality Gate réussi** ET notes globales **A/A/A** (le gate seul ne suffit pas : voir `reports/quality.md`), duplication <= 3 %, hotspots revus |
+
+### Traçabilité des preuves
+
+| Mission | Preuve |
+|---|---|
+| 2–3 TDD | `reports/tdd.md` |
+| 4 Couverture / mutation | `reports/mutation.md` |
+| 5 Intégration | `backend/tests/integration/` (55 tests), `npm run test:integration` |
+| 6 Qualité / Sonar | `reports/quality.md` |
+| 7 BDD / E2E | `bdd/features/*.feature` (tags `@BDD01`…`@BDD06`, `@RGxx`), `e2e/tests/` |
+| 8 Recette exploratoire | `reports/exploratory.md` |
+| 9 UX / a11y | `reports/ux-accessibility.md`, `e2e/accessibility/` |
+| 10 Performance | `reports/performance.md`, `perf/` |
+| Anomalies / livraison | `reports/bugs/`, `reports/release.md` |
 
 ### Critères de décision Go / No-Go (mise en production)
 
@@ -155,4 +174,5 @@ Tout manquement sur les points 1 ou 2 entraîne un **NO-GO immédiat**. Un écar
 | 2026-12-16 | Équipe | Complétion de `CLAUDE.md` et implémentation TDD de RG01–RG11 + UI F01–F05 (`v1.1` — Mission 3) | Encadrer les agents IA (RED → GREEN → REFACTOR) et couvrir le périmètre fonctionnel initial |
 | 2026-12-16 | Équipe | Audit couverture & mutation StrykerJS (`v1.2` — Mission 4) : couverture >= 99 % backend/frontend, score StrykerJS porté de 99,53 % à 100 % après élimination du mutant équivalent `validation.ts` | Valider la pertinence des assertions au-delà de la simple couverture de lignes |
 | 2026-12-16 | Équipe | Ajout des suites d'intégration et concurrence PostgreSQL réel (`v1.3` — Mission 5, 52 tests + contrôle SQL des 4 invariants), BDD (14 scénarios), E2E Playwright (6 parcours) et k6 (`rush-concurrency.js`) | Prouver la persistance, l'absence d'effets de bord et les invariants métier sous concurrence réelle |
-| 2026-12-16 | Équipe | Revue qualité, déduplication (`0,00 %` clones) et durcissement sécurité (`CORS_ORIGIN`, limite JSON 16 ko, timeouts pool PG) documentés dans `QUALITY_REPORT.md` (`v1.4` — Mission 6) | Réinvestir SOLID / Clean Code et anticiper les Security Hotspots Sonar |
+| 2026-12-16 | Équipe | Revue qualité, déduplication (`0,00 %` clones) et durcissement sécurité (`CORS_ORIGIN`, limite JSON 16 ko, timeouts pool PG) (`v1.4` — Mission 6, contenu désormais dans `reports/quality.md` et `reports/mutation.md`) | Réinvestir SOLID / Clean Code et anticiper les Security Hotspots Sonar |
+| 2026-12-18 | Équipe + IA | `v2.0` : F02 corrigé (devis serveur `POST /api/reservations/quote`, prix total avant confirmation) ; mutation élargie au cas d'usage (3 survivants analysés puis tués) ; BDD01–BDD06 tagués + quantités invalides ; `test:a11y` (axe + clavier) ; recette exploratoire ; Sonar réellement exécuté (S6698 corrigé, sécurité E → A) ; k6 consultation/concurrence + correctif nginx keepalive (26 % → 0 % d'erreurs en stress) ; base de test isolée `db-test` et garde-fou `*_test` ; CI `acceptance`/`sonar` + workflow manuel | Missions 4, 6 à 10 ; preuves dans `reports/` |

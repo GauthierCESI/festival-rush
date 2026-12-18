@@ -10,6 +10,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
 
   Règle: Réservation nominale (F02, F03, RG02, RG09)
 
+    @BDD01 @RG02 @RG09
     Scénario: Réserver sans code promotionnel diminue le stock exactement
       Étant donné que le stock disponible de l'événement "summer-festival" est mémorisé
       Quand le client "alice" réserve 2 billets pour l'événement "summer-festival"
@@ -29,6 +30,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
 
   Règle: Code promotionnel valide (RG03, RG09)
 
+    @BDD03 @RG03
     Plan du scénario: Remise de 10 % arrondie au centime supérieur à partir de 0,5 (half-up)
       Étant donné que le stock disponible de l'événement "summer-festival" est mémorisé
       Quand le client "alice" réserve <quantité> billets pour l'événement "summer-festival" avec le code promo "FESTIVAL10"
@@ -50,6 +52,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
 
   Règle: Code promotionnel expiré, inconnu ou de casse différente (RG04)
 
+    @RG04 @RG07
     Plan du scénario: Le code "<code>" est refusé sans toucher au stock
       Étant donné que le stock disponible de l'événement "summer-festival" est mémorisé
       Quand le client "alice" réserve 1 billet pour l'événement "summer-festival" avec le code promo "<code>"
@@ -66,6 +69,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
 
   Règle: Paiement simulé (F03, RG07)
 
+    @BDD04 @RG07
     Scénario: Un paiement refusé ne crée aucune réservation
       Étant donné que le stock disponible de l'événement "summer-festival" est mémorisé
       Quand le client "alice" réserve 2 billets pour l'événement "summer-festival" avec un paiement refusé
@@ -76,6 +80,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
 
   Règle: Limite de 5 billets par client et par événement (RG01)
 
+    @RG01
     Scénario: Au-delà de 5 billets cumulés, la réservation est refusée
       Étant donné que le client "alice" a réservé 3 billets pour l'événement "summer-festival"
       Et que le client "alice" a réservé 2 billets pour l'événement "summer-festival"
@@ -86,8 +91,27 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
       Et le stock disponible de l'événement "summer-festival" est inchangé
       Et le client "alice" a 2 réservations
 
-  Règle: Stock disponible (RG02)
+  Règle: Quantité invalide ou stock insuffisant (RG02, RG07)
 
+    @BDD02 @RG02
+    Plan du scénario: La quantité <quantité> est rejetée comme saisie invalide sans effet de bord
+      Étant donné que le stock disponible de l'événement "summer-festival" est mémorisé
+      Quand le client "alice" demande la quantité '<quantité>' pour l'événement "summer-festival"
+      Alors le code de réponse est 400
+      Et le code d'erreur est "INVALID_INPUT"
+      Et le stock disponible de l'événement "summer-festival" est inchangé
+      Et le client "alice" n'a aucune réservation
+
+      Exemples:
+        | quantité | cas                          |
+        | 0        | sous la borne basse          |
+        | 6        | au-dessus de la borne haute  |
+        | -1       | négative                     |
+        | 1.5      | non entière                  |
+        | "2"      | chaîne contenant un nombre   |
+        | null     | absente / nulle              |
+
+    @BDD02 @RG02
     Scénario: Un événement complet refuse toute réservation
       Étant donné que le stock disponible de l'événement "sold-out" est mémorisé
       Quand le client "alice" réserve 1 billet pour l'événement "sold-out"
@@ -98,6 +122,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
 
   Règle: Annulation et restitution du stock (F04, RG05, RG06, RG08)
 
+    @BDD05 @RG05 @RG06 @RG08
     Scénario: Annuler exactement 48 h avant l'événement restitue le stock une seule fois
       Étant donné que le stock disponible de l'événement "boundary-48h" est mémorisé
       Et que le client "alice" a réservé 2 billets pour l'événement "boundary-48h"
@@ -111,6 +136,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
       Et le stock disponible de l'événement "boundary-48h" est inchangé
       Et la liste des réservations du client "alice" contient sa dernière réservation au statut "CANCELLED"
 
+    @BDD06 @RG08
     Scénario: Annuler à moins de 48 h de l'événement est refusé
       Étant donné que le client "alice" a réservé 1 billet pour l'événement "last-minute"
       Et que le stock disponible de l'événement "last-minute" est mémorisé
@@ -122,6 +148,7 @@ Fonctionnalité: Réservation et annulation de billets Festival Rush
 
   Règle: Isolation des données par client (RG11)
 
+    @BDD06 @RG11
     Scénario: Un client ne voit ni n'annule la réservation d'un autre client
       Étant donné que le client "alice" a réservé 1 billet pour l'événement "summer-festival"
       Et que le stock disponible de l'événement "summer-festival" est mémorisé

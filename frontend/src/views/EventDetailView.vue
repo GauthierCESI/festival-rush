@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { createReservation, describeError, getEvent } from '../api/client'
-import type { CreateReservationRequest, EventItem, PaymentOutcome, Reservation } from '../api/types'
+import type { CreateReservationRequest, EventItem, PaymentOutcome, QuoteRequest, Reservation } from '../api/types'
 import EventMeta from '../components/EventMeta.vue'
 import StockBadge from '../components/StockBadge.vue'
 import { isValidCustomerId, useCustomerId } from '../composables/useCustomerId'
+import { useReservationQuote } from '../composables/useReservationQuote'
 import { formatPriceCents } from '../utils/format'
 
 const props = defineProps<{ id: string }>()
@@ -25,6 +26,8 @@ const paymentOutcome = ref<PaymentOutcome>('accepted')
 const submitting = ref(false)
 const submitError = ref('')
 const confirmation = ref<Reservation | null>(null)
+const confirmationEl = ref<HTMLElement | null>(null)
+const submitErrorEl = ref<HTMLElement | null>(null)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -52,8 +55,18 @@ const estimatedSubtotal = computed(() =>
   event.value && quantityValid.value ? event.value.unitPriceCents * quantity.value : null,
 )
 const customerIdValid = computed(() => isValidCustomerId(customerId.value))
+
+const quoteRequest = computed<QuoteRequest | null>(() => {
+  if (!event.value || soldOut.value || !quantityValid.value) return null
+  const code = promoCode.value.trim()
+  return { eventId: event.value.id, quantity: quantity.value, ...(code ? { promoCode: code } : {}) }
+})
+const { quote, pending: quotePending, promoRejected } = useReservationQuote(quoteRequest)
+
 const formDisabled = computed(() => soldOut.value || submitting.value)
-const canSubmit = computed(() => !formDisabled.value && quantityValid.value && customerIdValid.value)
+const canSubmit = computed(
+  () => !formDisabled.value && quantityValid.value && customerIdValid.value && !promoRejected.value,
+)
 
 /** Rafraîchit le stock affiché ; en cas d'échec, il le sera au prochain chargement. */
 async function refreshEvent(): Promise<void> {
@@ -87,6 +100,11 @@ async function submit(): Promise<void> {
   // Le stock a pu changer (réservation réussie ou concurrente) : on le relit.
   await refreshEvent()
   submitting.value = false
+  // Le bouton désactivé pendant l'envoi a perdu le focus : on l'amène sur le résultat (WCAG 2.4.3).
+  await nextTick()
+  const result = confirmation.value ? confirmationEl.value : submitErrorEl.value
+  result?.focus()
+  result?.scrollIntoView?.({ block: 'nearest' })
 }
 </script>
 
@@ -157,7 +175,14 @@ async function submit(): Promise<void> {
                 autocomplete="off"
                 spellcheck="false"
                 maxlength="32"
+                :aria-invalid="promoRejected"
+                aria-describedby="promo-code-error"
               />
+              <p id="promo-code-error" class="field__error" aria-live="polite">
+                <span v-if="promoRejected" data-testid="promo-error">
+                  Code promo inconnu ou expiré : corrigez-le ou laissez le champ vide.
+                </span>
+              </p>
             </div>
 
             <fieldset class="field">
@@ -174,16 +199,35 @@ async function submit(): Promise<void> {
               </div>
             </fieldset>
 
-            <div class="estimate" aria-live="polite">
-              <p>
-                Sous-total estimé :
-                <strong data-testid="estimated-subtotal">{{
-                  estimatedSubtotal === null ? '—' : formatPriceCents(estimatedSubtotal)
-                }}</strong>
-              </p>
+            <div class="estimate" aria-live="polite" aria-atomic="true">
+              <dl class="summary">
+                <div>
+                  <dt>Sous-total</dt>
+                  <dd data-testid="estimated-subtotal">
+                    {{
+                      estimatedSubtotal === null ? '—' : formatPriceCents(estimatedSubtotal)
+                    }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Remise</dt>
+                  <dd data-testid="quote-discount">
+                    {{ quote ? formatPriceCents(quote.discountCents) : '—' }}
+                    <template v-if="quote?.promoCode">(code {{ quote.promoCode }})</template>
+                  </dd>
+                </div>
+                <div class="summary__total">
+                  <dt>Total à payer</dt>
+                  <dd>
+                    <strong data-testid="quote-total">{{
+                      quotePending ? 'Calcul…' : quote ? formatPriceCents(quote.totalCents) : '—'
+                    }}</strong>
+                  </dd>
+                </div>
+              </dl>
               <p class="hint">
-                Indicatif, hors remise : le montant final (code promo inclus) est calculé par le serveur
-                au moment de la confirmation.
+                Montant calculé par le serveur, code promo inclus ; il est recalculé et enregistré au moment
+                de la confirmation.
               </p>
             </div>
 
@@ -195,7 +239,13 @@ async function submit(): Promise<void> {
       </div>
 
       <div aria-live="polite" class="feedback">
-        <div v-if="confirmation" class="alert alert--success" data-testid="confirmation">
+        <div
+          v-if="confirmation"
+          ref="confirmationEl"
+          class="alert alert--success"
+          data-testid="confirmation"
+          tabindex="-1"
+        >
           <h2 class="alert__title">Réservation confirmée</h2>
           <p>Référence : <code data-testid="confirmation-id">{{ confirmation.id }}</code></p>
           <dl class="summary">
@@ -213,7 +263,14 @@ async function submit(): Promise<void> {
           <RouterLink to="/reservations">Voir mes réservations</RouterLink>
         </div>
       </div>
-      <div v-if="submitError" class="alert alert--error" role="alert" data-testid="submit-error">
+      <div
+        v-if="submitError"
+        ref="submitErrorEl"
+        class="alert alert--error"
+        role="alert"
+        data-testid="submit-error"
+        tabindex="-1"
+      >
         <p>La réservation a échoué : {{ submitError }}</p>
       </div>
     </template>

@@ -1,8 +1,8 @@
 import type pg from 'pg';
 import type { ReservationStore, ReservationTransaction } from '../../application/ports.js';
-import type { PromoCodeRecord, ReservationDto, ReservationStatus } from '../../domain/types.js';
+import type { EventDto, PromoCodeRecord, ReservationDto, ReservationStatus } from '../../domain/types.js';
 import { withPgTransaction, type Queryable } from '../db/pool.js';
-import { EVENT_COLUMNS, toEventDto, type EventRow } from './pgEventRepository.js';
+import { EVENT_COLUMNS, PgEventRepository, toEventDto, type EventRow } from './pgEventRepository.js';
 
 export interface ReservationRow {
   id: string;
@@ -41,6 +41,15 @@ export function toReservationDto(row: ReservationRow): ReservationDto {
   };
 }
 
+async function selectPromoCode(db: Queryable, code: string): Promise<PromoCodeRecord | null> {
+  const { rows } = await db.query<PromoCodeRow>(
+    'SELECT code, discount_percent, expires_at FROM promo_codes WHERE code = $1',
+    [code],
+  );
+  const row = rows[0];
+  return row ? { code: row.code, discountPercent: row.discount_percent, expiresAt: row.expires_at } : null;
+}
+
 /** Opérations exécutées sur la connexion de la transaction en cours. */
 function createTransaction(client: Queryable): ReservationTransaction {
   return {
@@ -53,14 +62,7 @@ function createTransaction(client: Queryable): ReservationTransaction {
       return row ? toEventDto(row) : null;
     },
 
-    async findPromoCode(code) {
-      const { rows } = await client.query<PromoCodeRow>(
-        'SELECT code, discount_percent, expires_at FROM promo_codes WHERE code = $1',
-        [code],
-      );
-      const row = rows[0];
-      return row ? ({ code: row.code, discountPercent: row.discount_percent, expiresAt: row.expires_at } satisfies PromoCodeRecord) : null;
-    },
+    findPromoCode: (code) => selectPromoCode(client, code),
 
     async sumConfirmedQuantity(eventId, customerId) {
       const { rows } = await client.query<{ total: number }>(
@@ -114,7 +116,19 @@ function createTransaction(client: Queryable): ReservationTransaction {
  * événement : stock et limite par client sont vérifiés puis écrits atomiquement (RG10).
  */
 export class PgReservationStore implements ReservationStore {
-  constructor(private readonly pool: pg.Pool) {}
+  private readonly events: PgEventRepository;
+
+  constructor(private readonly pool: pg.Pool) {
+    this.events = new PgEventRepository(pool);
+  }
+
+  findEvent(eventId: string): Promise<EventDto | null> {
+    return this.events.findById(eventId);
+  }
+
+  findPromoCode(code: string): Promise<PromoCodeRecord | null> {
+    return selectPromoCode(this.pool, code);
+  }
 
   withTransaction<T>(work: (tx: ReservationTransaction) => Promise<T>): Promise<T> {
     return withPgTransaction(this.pool, (client) => work(createTransaction(client)));

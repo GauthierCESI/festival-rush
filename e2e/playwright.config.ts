@@ -3,7 +3,6 @@ import { defineConfig, devices } from '@playwright/test';
 // L'application doit être démarrée au préalable :
 //   docker compose up --build -d && docker compose exec -T backend npm run db:reset
 export default defineConfig({
-  testDir: './tests',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -14,5 +13,9 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // npm run test:e2e  → parcours fonctionnels ; npm run test:a11y → axe-core + clavier.
+    { name: 'chromium', testDir: './tests', use: { ...devices['Desktop Chrome'] } },
+    { name: 'a11y', testDir: './accessibility', use: { ...devices['Desktop Chrome'] } },
+  ],
 });

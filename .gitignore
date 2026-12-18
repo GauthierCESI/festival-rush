@@ -7,7 +7,10 @@ dist/
 # Test & quality reports
 coverage/
 .stryker-tmp/
-reports/
+# Rapports générés (HTML/JSON volumineux) — les livrables reports/*.md à la racine restent versionnés.
+backend/reports/
+reports/bdd/
+reports/generated/
 playwright-report/
 test-results/
 .scannerwork/

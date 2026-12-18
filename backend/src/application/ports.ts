@@ -22,6 +22,10 @@ export interface ReservationTransaction {
 export interface ReservationStore {
   /** Exécute `work` dans une transaction : COMMIT si elle réussit, ROLLBACK (aucun effet) si elle lève. */
   withTransaction<T>(work: (tx: ReservationTransaction) => Promise<T>): Promise<T>;
+  /** Lecture sans verrou d'un événement (devis indicatif, hors transaction). */
+  findEvent(eventId: string): Promise<EventDto | null>;
+  /** Lecture sans verrou d'un code promo (devis indicatif, hors transaction). */
+  findPromoCode(code: string): Promise<PromoCodeRecord | null>;
   /** Toutes les réservations du client (confirmées et annulées), ordre de création. */
   findByCustomer(customerId: string): Promise<ReservationDto[]>;
 }

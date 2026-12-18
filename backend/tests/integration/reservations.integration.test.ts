@@ -418,3 +418,41 @@ describe('Consultation, isolation client et annulation (F04/RG01/RG05/RG06/RG08/
     expectError(await cancel(app, 'inexistante', 'Bob'), 400, 'INVALID_INPUT');
   });
 });
+
+describe('Devis F02 — POST /api/reservations/quote sur PostgreSQL réel', () => {
+  it('calcule le total avec FESTIVAL10 depuis la base, sans créer de réservation ni toucher au stock', async () => {
+    const before = await snapshot('summer-festival');
+    const res = await request(app)
+      .post('/api/reservations/quote')
+      .send({ eventId: 'summer-festival', quantity: 2, promoCode: 'FESTIVAL10' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      eventId: 'summer-festival',
+      quantity: 2,
+      unitPriceCents: 4995,
+      subtotalCents: 9990,
+      discountCents: 999,
+      totalCents: 8991,
+      promoCode: 'FESTIVAL10',
+    });
+    expect(await snapshot('summer-festival')).toEqual(before);
+    await assertDbInvariants(pool);
+  });
+
+  it('le devis suit le tarif courant ; une réservation confirmée garde le sien (§5.1)', async () => {
+    const booked = await book(app, { eventId: 'rush-festival', customerId: 'alice', quantity: 1 });
+    await pool.query('UPDATE events SET unit_price_cents = 4000 WHERE id = $1', ['rush-festival']);
+    const quote = await request(app).post('/api/reservations/quote').send({ eventId: 'rush-festival', quantity: 1 });
+    expect(quote.body.totalCents).toBe(4000);
+    expect((await reservationRow(pool, booked.body.id))?.total_cents).toBe(3500);
+  });
+
+  it('422 INVALID_PROMO_CODE pour EXPIRED10, sans effet de bord', async () => {
+    const before = await snapshot('summer-festival');
+    const res = await request(app)
+      .post('/api/reservations/quote')
+      .send({ eventId: 'summer-festival', quantity: 1, promoCode: 'EXPIRED10' });
+    expectError(res, 422, 'INVALID_PROMO_CODE');
+    expect(await snapshot('summer-festival')).toEqual(before);
+  });
+});

@@ -79,6 +79,19 @@ describe('EventsView', () => {
     expect(jazz.find('[data-testid="stock-badge"]').text()).toBe('Complet')
   })
 
+  it('WCAG 2.5.3 — le nom accessible du lien contient son texte visible', async () => {
+    vi.mocked(listEvents).mockResolvedValue(events)
+    const wrapper = await mountView()
+    await flushPromises()
+
+    for (const card of wrapper.findAll('[data-testid="event-card"]')) {
+      const link = card.get('a')
+      expect(link.attributes('aria-label')).toContain(link.text())
+    }
+    expect(wrapper.findAll('a')[1]!.attributes('aria-label')).toBe('Voir le détail : Jazz Sunset')
+    expect(wrapper.findAll('a')[0]!.attributes('aria-label')).toBe('Voir et réserver : Rock Night')
+  })
+
   it('affiche une alerte accessible en cas d’erreur API', async () => {
     vi.mocked(listEvents).mockRejectedValue(new ApiClientError(500, 'INTERNAL', 'Boom'))
     const wrapper = await mountView()

@@ -10,12 +10,16 @@ export const MIN_QUANTITY = 1;
 export const MAX_QUANTITY = 5;
 const PAYMENT_OUTCOMES: readonly PaymentOutcome[] = ['accepted', 'declined'];
 
-export interface CreateReservationInput {
+/** Entrées d'un devis (prix total avant confirmation, F02) : aucune réservation n'est créée. */
+export interface QuoteInput {
   eventId: string;
-  customerId: string;
   quantity: number;
-  paymentOutcome: PaymentOutcome;
   promoCode: string | undefined;
+}
+
+export interface CreateReservationInput extends QuoteInput {
+  customerId: string;
+  paymentOutcome: PaymentOutcome;
 }
 
 export interface CancelReservationInput {
@@ -88,14 +92,24 @@ function validatePaymentOutcome(value: unknown): PaymentOutcome {
   return outcome;
 }
 
+function extractQuoteFields(fields: Record<string, unknown>): QuoteInput {
+  return {
+    eventId: validateEventId(fields.eventId),
+    quantity: validateQuantity(fields.quantity),
+    promoCode: validatePromoCode(fields.promoCode),
+  };
+}
+
+export function validateQuoteInput(body: unknown): QuoteInput {
+  return extractQuoteFields(requireObject(body));
+}
+
 export function validateCreateReservationInput(body: unknown): CreateReservationInput {
   const fields = requireObject(body);
   return {
-    eventId: validateEventId(fields.eventId),
+    ...extractQuoteFields(fields),
     customerId: validateCustomerId(fields.customerId),
-    quantity: validateQuantity(fields.quantity),
     paymentOutcome: validatePaymentOutcome(fields.paymentOutcome),
-    promoCode: validatePromoCode(fields.promoCode),
   };
 }
 

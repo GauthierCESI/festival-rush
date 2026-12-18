@@ -6,19 +6,26 @@
   "type": "module",
   "scripts": {
     "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck && tsc -p bdd/tsconfig.json && tsc -p e2e/tsconfig.json",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "test": "npm --prefix backend test && npm --prefix frontend test",
+    "test:unit": "npm --prefix backend test && npm --prefix frontend test",
     "test:backend": "npm --prefix backend test",
     "test:frontend": "npm --prefix frontend test",
     "test:coverage": "npm --prefix backend run test:coverage && npm --prefix frontend run test:coverage",
     "test:mutation": "npm --prefix backend run test:mutation",
     "test:integration": "npm --prefix backend run test:integration",
+    "db:test:up": "docker compose --profile test up -d --wait db-test",
+    "db:test:down": "docker compose --profile test rm -sf db-test",
     "test:bdd": "cucumber-js --config bdd/cucumber.mjs",
-    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts --project=chromium",
+    "test:a11y": "playwright test --config e2e/playwright.config.ts --project=a11y",
     "test:perf": "k6 run perf/smoke.js",
-    "db:reset": "docker compose exec -T backend npm run db:reset"
+    "db:reset": "docker compose exec -T backend npm run db:reset",
+    "test:perf:load": "docker run --rm -i --add-host=host.docker.internal:host-gateway -e APP_URL=http://host.docker.internal:8080 grafana/k6 run - < perf/load-consultation.js"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@cucumber/cucumber": "^11.3.0",
     "@playwright/test": "^1.53.0",
     "@types/node": "^22.15.0",

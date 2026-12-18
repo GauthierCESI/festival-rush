@@ -7,6 +7,7 @@ import {
   getEvent,
   listEvents,
   listReservations,
+  quoteReservation,
 } from '../api/client'
 import { makeEvent, makeReservation } from './fixtures'
 
@@ -76,6 +77,16 @@ describe('api/client', () => {
     expect(url).toBe('/api/reservations/res%2F1/cancel')
     expect(init.method).toBe('POST')
     expect(JSON.parse(String(init.body))).toEqual({ customerId: 'bob' })
+  })
+
+  it('quoteReservation envoie POST /api/reservations/quote sans customerId ni prix', async () => {
+    const quote = { eventId: 'summer-festival', quantity: 2, unitPriceCents: 4995, subtotalCents: 9990, discountCents: 999, totalCents: 8991, promoCode: 'FESTIVAL10' }
+    fetchMock.mockResolvedValue(respond(200, quote))
+    await expect(quoteReservation({ eventId: 'summer-festival', quantity: 2, promoCode: 'FESTIVAL10' })).resolves.toEqual(quote)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/reservations/quote')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ eventId: 'summer-festival', quantity: 2, promoCode: 'FESTIVAL10' })
   })
 
   it('renvoie null pour une réponse 2xx sans corps', async () => {

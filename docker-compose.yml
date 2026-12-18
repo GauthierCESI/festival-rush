@@ -34,5 +34,24 @@ services:
     ports:
       - "${APP_PORT:-8080}:80"
 
+  # Base PostgreSQL isolée pour `npm run test:integration` (profil "test", jamais démarrée par défaut).
+  # Données en tmpfs : jetables, aucune donnée de développement touchée.
+  db-test:
+    image: postgres:16-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: festival
+      POSTGRES_PASSWORD: festival
+      POSTGRES_DB: festival_rush_test
+    ports:
+      - "127.0.0.1:${TEST_DB_PORT:-5433}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U festival -d festival_rush_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
 volumes:
   pgdata:

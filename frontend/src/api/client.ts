@@ -2,7 +2,9 @@ import type {
   ApiErrorPayload,
   CreateReservationRequest,
   EventItem,
+  QuoteRequest,
   Reservation,
+  ReservationQuote,
 } from './types'
 
 const API_BASE = '/api'
@@ -84,6 +86,13 @@ export function listReservations(customerId: string): Promise<Reservation[]> {
 
 export function createReservation(payload: CreateReservationRequest): Promise<Reservation> {
   return request<Reservation>('/reservations', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function quoteReservation(payload: QuoteRequest): Promise<ReservationQuote> {
+  return request<ReservationQuote>('/reservations/quote', {
     method: 'POST',
     body: JSON.stringify(payload),
   })

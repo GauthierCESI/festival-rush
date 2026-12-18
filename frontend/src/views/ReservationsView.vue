@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { cancelReservation, describeError, listReservations } from '../api/client'
-import type { Reservation } from '../api/types'
+import { cancelReservation, describeError, listEvents, listReservations } from '../api/client'
+import type { EventItem, Reservation } from '../api/types'
 import { useCustomerId } from '../composables/useCustomerId'
-import { formatPriceCents } from '../utils/format'
+import { formatEventDate, formatPriceCents } from '../utils/format'
 
 const { customerId } = useCustomerId()
 
@@ -12,6 +12,37 @@ const reservations = ref<Reservation[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
 const cancellingId = ref<string | null>(null)
+const confirmingId = ref<string | null>(null)
+const eventsById = ref<ReadonlyMap<string, EventItem>>(new Map())
+
+/** Noms et dates des événements : simple confort d'affichage, un échec n'empêche rien. */
+onMounted(async () => {
+  try {
+    eventsById.value = new Map((await listEvents()).map((event) => [event.id, event]))
+  } catch {
+    // repli silencieux sur l'identifiant de l'événement
+  }
+})
+
+function eventName(reservation: Reservation): string {
+  return eventsById.value.get(reservation.eventId)?.name ?? reservation.eventId
+}
+
+function eventDate(reservation: Reservation): string | null {
+  const event = eventsById.value.get(reservation.eventId)
+  return event ? formatEventDate(event.startsAt) : null
+}
+
+/** Annulation irréversible : on demande une confirmation explicite, focus sur le bouton de confirmation. */
+async function askCancel(reservation: Reservation): Promise<void> {
+  confirmingId.value = reservation.id
+  await nextTick()
+  document.getElementById(`confirm-${reservation.id}`)?.focus()
+}
+
+function keepReservation(): void {
+  confirmingId.value = null
+}
 const feedback = ref('')
 const actionError = ref('')
 
@@ -43,6 +74,7 @@ watch(customerId, () => {
 async function cancel(reservation: Reservation): Promise<void> {
   if (cancellingId.value) return
   cancellingId.value = reservation.id
+  confirmingId.value = null
   feedback.value = ''
   actionError.value = ''
   try {
@@ -91,7 +123,7 @@ async function cancel(reservation: Reservation): Promise<void> {
         <article :aria-labelledby="`res-${reservation.id}-title`">
           <header class="card__header">
             <h2 :id="`res-${reservation.id}-title`" class="card__title">
-              Réservation <code>{{ reservation.id }}</code>
+              {{ eventName(reservation) }}
             </h2>
             <span
               data-testid="reservation-status"
@@ -102,13 +134,13 @@ async function cancel(reservation: Reservation): Promise<void> {
             </span>
           </header>
           <dl class="card__meta">
+            <div v-if="eventDate(reservation)">
+              <dt>Date</dt>
+              <dd>{{ eventDate(reservation) }}</dd>
+            </div>
             <div>
-              <dt>Événement</dt>
-              <dd>
-                <RouterLink :to="{ name: 'event-detail', params: { id: reservation.eventId } }">
-                  {{ reservation.eventId }}
-                </RouterLink>
-              </dd>
+              <dt>Référence</dt>
+              <dd><code>{{ reservation.id }}</code></dd>
             </div>
             <div><dt>Quantité</dt><dd>{{ reservation.quantity }}</dd></div>
             <div><dt>Prix unitaire</dt><dd>{{ formatPriceCents(reservation.unitPriceCents) }}</dd></div>
@@ -117,15 +149,48 @@ async function cancel(reservation: Reservation): Promise<void> {
             <div><dt>Code promo</dt><dd>{{ reservation.promoCode ?? 'Aucun' }}</dd></div>
             <div><dt>Total</dt><dd><strong data-testid="reservation-total">{{ formatPriceCents(reservation.totalCents) }}</strong></dd></div>
           </dl>
+          <RouterLink :to="{ name: 'event-detail', params: { id: reservation.eventId } }">
+            Voir l’événement<span class="visually-hidden"> {{ eventName(reservation) }}</span>
+          </RouterLink>
+          <div
+            v-if="confirmingId === reservation.id || cancellingId === reservation.id"
+            class="confirm"
+            role="group"
+            :aria-label="`Confirmer l’annulation de la réservation ${reservation.id}`"
+          >
+            <p>Annuler cette réservation ? Les places seront restituées ; cette action est définitive.</p>
+            <div class="confirm__actions">
+              <button
+                :id="`confirm-${reservation.id}`"
+                type="button"
+                class="btn btn--danger"
+                data-testid="confirm-cancel"
+                :disabled="cancellingId !== null"
+                @click="cancel(reservation)"
+              >
+                {{ cancellingId === reservation.id ? 'Annulation…' : 'Confirmer l’annulation' }}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                data-testid="keep-reservation"
+                :disabled="cancellingId !== null"
+                @click="keepReservation"
+              >
+                Garder la réservation
+              </button>
+            </div>
+          </div>
           <button
-            v-if="reservation.status === 'CONFIRMED'"
+            v-else-if="reservation.status === 'CONFIRMED'"
             type="button"
             class="btn btn--danger"
+            data-testid="cancel-button"
             :disabled="cancellingId !== null"
             :aria-label="`Annuler la réservation ${reservation.id}`"
-            @click="cancel(reservation)"
+            @click="askCancel(reservation)"
           >
-            {{ cancellingId === reservation.id ? 'Annulation…' : 'Annuler' }}
+            Annuler
           </button>
         </article>
       </li>

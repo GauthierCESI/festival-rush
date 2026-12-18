@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import type { EventItem, Reservation } from '../api/types'
 import { resetCustomerIdState, useCustomerId } from '../composables/useCustomerId'
@@ -8,10 +8,11 @@ import { deferred, makeEvent, makeReservation, mountWithRouter } from './fixture
 
 vi.mock('../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/client')>()
-  return { ...actual, getEvent: vi.fn(), createReservation: vi.fn() }
+  return { ...actual, getEvent: vi.fn(), createReservation: vi.fn(), quoteReservation: vi.fn() }
 })
 
-import { ApiClientError, createReservation, getEvent } from '../api/client'
+import { ApiClientError, createReservation, getEvent, quoteReservation } from '../api/client'
+import { QUOTE_DEBOUNCE_MS } from '../composables/useReservationQuote'
 
 const mountView = (id = 'summer-festival', flush = true) =>
   mountWithRouter(EventDetailView, { props: { id } }, { flush }).then(({ wrapper }) => wrapper)
@@ -36,6 +37,10 @@ describe('EventDetailView', () => {
     resetCustomerIdState()
     vi.mocked(getEvent).mockReset().mockResolvedValue(makeEvent())
     vi.mocked(createReservation).mockReset()
+    vi.mocked(quoteReservation).mockReset().mockResolvedValue({
+      eventId: 'summer-festival', quantity: 1, unitPriceCents: 4995, subtotalCents: 4995,
+      discountCents: 0, totalCents: 4995, promoCode: null,
+    })
   })
 
   it('affiche le chargement puis les informations de l’événement', async () => {
@@ -206,5 +211,121 @@ describe('EventDetailView', () => {
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined()
     await wrapper.get('form.booking').trigger('submit')
     expect(createReservation).not.toHaveBeenCalled()
+  })
+
+  describe('F02 — prix total connu avant confirmation (devis serveur)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    async function settleQuote(): Promise<void> {
+      await vi.advanceTimersByTimeAsync(QUOTE_DEBOUNCE_MS)
+      await flushPromises()
+    }
+
+    it('affiche le total à payer calculé par le serveur, remise FESTIVAL10 incluse', async () => {
+      vi.mocked(quoteReservation).mockResolvedValue({
+        eventId: 'summer-festival', quantity: 2, unitPriceCents: 4995, subtotalCents: 9990,
+        discountCents: 999, totalCents: 8991, promoCode: 'FESTIVAL10',
+      })
+      const wrapper = await mountView()
+      await wrapper.get('#quantity').setValue(2)
+      await wrapper.get('#promo-code').setValue(' FESTIVAL10 ')
+      await settleQuote()
+
+      expect(quoteReservation).toHaveBeenLastCalledWith({ eventId: 'summer-festival', quantity: 2, promoCode: 'FESTIVAL10' })
+      expect(wrapper.get('[data-testid="quote-discount"]').text()).toContain('9,99 €')
+      expect(wrapper.get('[data-testid="quote-total"]').text()).toBe('89,91 €')
+      expect(submitButton(wrapper).attributes('disabled')).toBeUndefined()
+    })
+
+    it('regroupe les frappes : un seul appel au serveur après la saisie', async () => {
+      const wrapper = await mountView()
+      await settleQuote()
+      vi.mocked(quoteReservation).mockClear()
+      await wrapper.get('#promo-code').setValue('F')
+      await wrapper.get('#promo-code').setValue('FE')
+      await wrapper.get('#promo-code').setValue('FES')
+      await settleQuote()
+      expect(quoteReservation).toHaveBeenCalledTimes(1)
+      expect(quoteReservation).toHaveBeenCalledWith({ eventId: 'summer-festival', quantity: 1, promoCode: 'FES' })
+    })
+
+    it('signale un code promo refusé avant la soumission et désactive « Réserver »', async () => {
+      vi.mocked(quoteReservation).mockRejectedValue(new ApiClientError(422, 'INVALID_PROMO_CODE', 'Code promo inconnu ou expiré.'))
+      const wrapper = await mountView()
+      await wrapper.get('#promo-code').setValue('EXPIRED10')
+      await settleQuote()
+
+      expect(wrapper.get('#promo-code').attributes('aria-invalid')).toBe('true')
+      expect(wrapper.get('[data-testid="promo-error"]').text()).toContain('Code promo inconnu ou expiré')
+      expect(wrapper.get('[data-testid="quote-total"]').text()).toBe('—')
+      expect(submitButton(wrapper).attributes('disabled')).toBeDefined()
+    })
+
+    it('n’interroge pas le serveur pour une quantité invalide', async () => {
+      const wrapper = await mountView()
+      await settleQuote()
+      vi.mocked(quoteReservation).mockClear()
+      await wrapper.get('#quantity').setValue(7)
+      await settleQuote()
+      expect(quoteReservation).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="quote-total"]').text()).toBe('—')
+    })
+
+    it('une erreur technique du devis n’empêche pas la réservation (le serveur recalcule)', async () => {
+      vi.mocked(quoteReservation).mockRejectedValue(new ApiClientError(0, 'NETWORK_ERROR', 'down'))
+      const wrapper = await mountView()
+      await settleQuote()
+      expect(wrapper.get('[data-testid="quote-total"]').text()).toBe('—')
+      expect(wrapper.find('[data-testid="promo-error"]').exists()).toBe(false)
+      expect(submitButton(wrapper).attributes('disabled')).toBeUndefined()
+    })
+  })
+
+  describe('UX — gestion du focus et appels réseau après soumission', () => {
+    it('WCAG 2.4.3 — après un refus, le focus va sur le message d’erreur (plus de focus perdu)', async () => {
+      vi.mocked(createReservation).mockRejectedValue(new ApiClientError(422, 'PAYMENT_DECLINED', 'refusé'))
+      const { wrapper } = await mountWithRouter(EventDetailView, { props: { id: 'summer-festival' }, attachTo: document.body })
+      await fillAndSubmit(wrapper, { payment: 'declined' })
+      await flushPromises()
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="submit-error"]').element)
+      wrapper.unmount()
+    })
+
+    it('WCAG 2.4.3 — après un succès, le focus va sur la confirmation', async () => {
+      vi.mocked(createReservation).mockResolvedValue(makeReservation())
+      const { wrapper } = await mountWithRouter(EventDetailView, { props: { id: 'summer-festival' }, attachTo: document.body })
+      await fillAndSubmit(wrapper)
+      await flushPromises()
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="confirmation"]').element)
+      wrapper.unmount()
+    })
+
+    it('ne redemande pas de devis quand seul le stock affiché change (même saisie)', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        vi.mocked(createReservation).mockResolvedValue(makeReservation())
+        vi.mocked(getEvent).mockResolvedValueOnce(makeEvent()).mockResolvedValue(makeEvent({ availableStock: 498 }))
+        const wrapper = await mountView()
+        await vi.advanceTimersByTimeAsync(QUOTE_DEBOUNCE_MS)
+        await flushPromises()
+        const callsBefore = vi.mocked(quoteReservation).mock.calls.length
+
+        await wrapper.get('form.booking').trigger('submit')
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(QUOTE_DEBOUNCE_MS)
+        await flushPromises()
+
+        expect(wrapper.get('[data-testid="event-stock"]').text()).toBe('498 / 500')
+        expect(vi.mocked(quoteReservation).mock.calls.length).toBe(callsBefore)
+        expect(wrapper.get('[data-testid="quote-total"]').text()).not.toBe('Calcul…')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 })

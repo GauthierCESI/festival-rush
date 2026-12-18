@@ -74,6 +74,14 @@ function reservationItem(page: Page, reservationId: string): Locator {
   return page.getByTestId('reservation-item').filter({ hasText: reservationId });
 }
 
+/** Annulation en deux temps (action irréversible) : « Annuler » puis « Confirmer l’annulation ». */
+async function cancelReservationIn(item: Locator, reservationId: string): Promise<void> {
+  await item.getByRole('button', { name: `Annuler la réservation ${reservationId}` }).click();
+  const confirm = item.getByRole('button', { name: 'Confirmer l’annulation' });
+  await expect(confirm).toBeFocused();
+  await confirm.click();
+}
+
 test.describe('Parcours de réservation (F01–F05)', () => {
   test('F01 — un événement complet affiche « Complet » et interdit la réservation', async ({ page }) => {
     await page.goto('/');
@@ -96,6 +104,14 @@ test.describe('Parcours de réservation (F01–F05)', () => {
 
     const stockBefore = await readStock(page);
     expect(stockBefore).toBeGreaterThanOrEqual(2);
+
+    // F02 — le total à payer (remise incluse, calculé par le serveur) est connu AVANT confirmation.
+    const bookingForm = page.getByRole('form', { name: 'Réserver' });
+    await bookingForm.getByLabel('Nombre de billets (1 à 5)').fill('2');
+    await bookingForm.getByLabel(/Code promo/).fill('FESTIVAL10');
+    await expect(page.getByTestId('quote-total')).toHaveText('72,00 €');
+    await expect(page.getByTestId('quote-discount')).toContainText('8,00 €');
+    await expect(page.getByTestId('confirmation')).toHaveCount(0);
 
     await book(page, { quantity: 2, promoCode: 'FESTIVAL10', payment: 'accepted' });
 
@@ -121,15 +137,17 @@ test.describe('Parcours de réservation (F01–F05)', () => {
     await expect(item.getByTestId('reservation-status')).toHaveText('Confirmée');
     await expect(item.getByTestId('reservation-total')).toHaveText('72,00 €');
 
+    await expect(item.getByRole('heading', { name: 'Boundary Festival' })).toBeVisible();
+
     // RG08 — annulation autorisée à exactement 48 h du début.
-    await item.getByRole('button', { name: `Annuler la réservation ${reservationId}` }).click();
+    await cancelReservationIn(item, reservationId);
     await expect(page.getByTestId('cancel-feedback')).toHaveText(`Réservation ${reservationId} annulée.`);
     await expect(page.getByTestId('cancel-error')).toHaveCount(0);
     await expect(item.getByTestId('reservation-status')).toHaveText('Annulée');
     await expect(item.getByRole('button', { name: /Annuler/ })).toHaveCount(0);
 
     // Le stock est restitué.
-    await item.getByRole('link', { name: 'boundary-48h' }).click();
+    await item.getByRole('link', { name: /Voir l’événement/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Boundary Festival' })).toBeVisible();
     await expect(stockLocator(page)).toHaveText(`${stockBefore} / 30`);
   });
@@ -155,6 +173,22 @@ test.describe('Parcours de réservation (F01–F05)', () => {
     await expect(page.getByTestId('reservation-item')).toHaveCount(0);
   });
 
+  test('F02 — un code promo expiré est signalé avant la soumission et bloque « Réserver »', async ({ page }) => {
+    await page.goto('/events/summer-festival');
+    const stockBefore = await readStock(page);
+    const form = page.getByRole('form', { name: 'Réserver' });
+    await form.getByLabel(/Code promo/).fill('EXPIRED10');
+
+    await expect(page.getByTestId('promo-error')).toContainText('Code promo inconnu ou expiré');
+    await expect(form.getByLabel(/Code promo/)).toHaveAttribute('aria-invalid', 'true');
+    await expect(form.getByRole('button', { name: 'Réserver', exact: true })).toBeDisabled();
+    await expect(stockLocator(page)).toHaveText(`${stockBefore} / 500`);
+
+    await form.getByLabel(/Code promo/).fill('');
+    await expect(page.getByTestId('promo-error')).toHaveCount(0);
+    await expect(form.getByRole('button', { name: 'Réserver', exact: true })).toBeEnabled();
+  });
+
   test('F04 — annulation refusée à moins de 48 h du début', async ({ page }) => {
     const customerId = uniqueCustomerId('late');
     await page.goto('/');
@@ -170,7 +204,7 @@ test.describe('Parcours de réservation (F01–F05)', () => {
     const item = reservationItem(page, reservationId);
     await expect(item.getByTestId('reservation-status')).toHaveText('Confirmée');
 
-    await item.getByRole('button', { name: `Annuler la réservation ${reservationId}` }).click();
+    await cancelReservationIn(item, reservationId);
 
     const cancelError = page.getByTestId('cancel-error');
     await expect(cancelError).toBeVisible();

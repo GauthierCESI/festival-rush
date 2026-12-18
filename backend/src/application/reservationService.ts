@@ -9,17 +9,26 @@ import {
   assertPromoCodeValid,
   assertStockAvailable,
 } from '../domain/reservationRules.js';
-import type { ReservationDto } from '../domain/types.js';
+import type { PromoCodeRecord, ReservationDto } from '../domain/types.js';
 import {
   validateCancelReservationInput,
   validateCreateReservationInput,
   validateCustomerId,
+  validateQuoteInput,
   validateReservationId,
   type CreateReservationInput,
 } from '../domain/validation.js';
-import type { ReservationStore, ReservationTransaction } from './ports.js';
+import type { ReservationStore } from './ports.js';
 
 export type IdGenerator = () => string;
+
+/** Devis indicatif (F02) : montants calculés par le serveur, sans réservation ni contrôle de stock. */
+export type ReservationQuote = Pick<
+  ReservationDto,
+  'eventId' | 'quantity' | 'unitPriceCents' | 'subtotalCents' | 'discountCents' | 'totalCents' | 'promoCode'
+>;
+
+type PromoCodeLookup = (code: string) => Promise<PromoCodeRecord | null>;
 
 const NO_DISCOUNT_PERCENT = 0;
 
@@ -43,7 +52,7 @@ export class ReservationService {
       if (!event) {
         throw AppError.of('EVENT_NOT_FOUND', `Événement introuvable : ${input.eventId}.`);
       }
-      const discountPercent = await this.discountPercentFor(tx, input.promoCode);
+      const discountPercent = await this.discountPercentFor((code) => tx.findPromoCode(code), input.promoCode);
       assertCustomerLimit(await tx.sumConfirmedQuantity(event.id, input.customerId), input.quantity);
       assertStockAvailable(event.availableStock, input.quantity);
       assertPaymentAccepted(input.paymentOutcome);
@@ -53,6 +62,22 @@ export class ReservationService {
       await tx.insertReservation(reservation);
       return reservation;
     });
+  }
+
+  /** Même calcul que la création (événement → code promo → montants), en lecture seule. */
+  async quoteReservation(rawInput: unknown): Promise<ReservationQuote> {
+    const input = validateQuoteInput(rawInput);
+    const event = await this.store.findEvent(input.eventId);
+    if (!event) {
+      throw AppError.of('EVENT_NOT_FOUND', `Événement introuvable : ${input.eventId}.`);
+    }
+    const discountPercent = await this.discountPercentFor((code) => this.store.findPromoCode(code), input.promoCode);
+    return {
+      eventId: event.id,
+      quantity: input.quantity,
+      ...calculateReservationAmounts(event.unitPriceCents, input.quantity, discountPercent),
+      promoCode: input.promoCode ?? null,
+    };
   }
 
   async listReservations(rawCustomerId: unknown): Promise<ReservationDto[]> {
@@ -79,11 +104,11 @@ export class ReservationService {
     });
   }
 
-  private async discountPercentFor(tx: ReservationTransaction, promoCode: string | undefined): Promise<number> {
+  private async discountPercentFor(findPromoCode: PromoCodeLookup, promoCode: string | undefined): Promise<number> {
     if (promoCode === undefined) {
       return NO_DISCOUNT_PERCENT;
     }
-    return assertPromoCodeValid(await tx.findPromoCode(promoCode), this.clock.now());
+    return assertPromoCodeValid(await findPromoCode(promoCode), this.clock.now());
   }
 
   private buildReservation(input: CreateReservationInput, unitPriceCents: number, discountPercent: number): ReservationDto {

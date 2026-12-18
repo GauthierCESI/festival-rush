@@ -35,6 +35,8 @@ async function expectError(promise: Promise<unknown>, code: ErrorCode): Promise<
   );
   expect(error).toBeInstanceOf(AppError);
   expect((error as AppError).code).toBe(code);
+  // §6.4 : le message est libre mais doit rester compréhensible (jamais vide).
+  expect((error as AppError).message.trim().length).toBeGreaterThan(10);
 }
 
 function expectNoSideEffect(eventId: string, stock: number, reservations = 0): void {
@@ -274,6 +276,8 @@ describe('cancelReservation', () => {
   it('invariant : événement absent pour une réservation → erreur technique (500), pas une AppError', async () => {
     const orphan = { ...(await service.createReservation(request())) };
     const brokenStore: ReservationStore = {
+      findEvent: async () => null,
+      findPromoCode: async () => null,
       findByCustomer: async () => [],
       withTransaction: (work) =>
         work({
@@ -301,5 +305,50 @@ describe('cancelReservation', () => {
   ])('400 INVALID_INPUT (%s) avant toute recherche', async (_label, id, body) => {
     await expectError(service.cancelReservation(id, body), 'INVALID_INPUT');
     expect(store.transactionCount).toBe(0);
+  });
+});
+
+describe('quoteReservation — F02 : prix total connu avant confirmation', () => {
+  it('RG03 — calcule le devis côté serveur avec FESTIVAL10 (4995 × 2 → remise 999, total 8991)', async () => {
+    const quote = await service.quoteReservation({ eventId: 'summer-festival', quantity: 2, promoCode: 'FESTIVAL10' });
+    expect(quote).toEqual({
+      eventId: 'summer-festival',
+      quantity: 2,
+      unitPriceCents: 4995,
+      subtotalCents: 9990,
+      discountCents: 999,
+      totalCents: 8991,
+      promoCode: 'FESTIVAL10',
+    });
+  });
+
+  it('sans code : aucune remise et promoCode null', async () => {
+    const quote = await service.quoteReservation({ eventId: 'rush-festival', quantity: 3 });
+    expect(quote).toMatchObject({ subtotalCents: 10500, discountCents: 0, totalCents: 10500, promoCode: null });
+  });
+
+  it('RG07 — un devis ne crée aucune réservation, ne touche pas au stock et n\'ouvre pas de transaction', async () => {
+    await service.quoteReservation({ eventId: 'summer-festival', quantity: 5, promoCode: 'FESTIVAL10' });
+    expectNoSideEffect('summer-festival', 500);
+    expect(store.transactionCount).toBe(0);
+  });
+
+  it('404 EVENT_NOT_FOUND pour un événement inconnu', async () => {
+    await expectError(service.quoteReservation({ eventId: 'nope', quantity: 1 }), 'EVENT_NOT_FOUND');
+  });
+
+  it('RG04 — 422 INVALID_PROMO_CODE pour EXPIRED10 et pour FESTIVAL10 à l\'instant exact de son expiration', async () => {
+    await expectError(service.quoteReservation({ eventId: 'summer-festival', quantity: 1, promoCode: 'EXPIRED10' }), 'INVALID_PROMO_CODE');
+    const atExpiry = buildService(createFixedClock('2030-06-30T00:00:00Z'));
+    await expectError(atExpiry.quoteReservation({ eventId: 'summer-festival', quantity: 1, promoCode: 'FESTIVAL10' }), 'INVALID_PROMO_CODE');
+  });
+
+  it('400 INVALID_INPUT est contrôlé avant l\'existence de l\'événement', async () => {
+    await expectError(service.quoteReservation({ eventId: 'nope', quantity: 6 }), 'INVALID_INPUT');
+  });
+
+  it('le devis est indicatif : il ne vérifie pas le stock (sold-out renvoie quand même un prix)', async () => {
+    const quote = await service.quoteReservation({ eventId: 'sold-out', quantity: 1 });
+    expect(quote.totalCents).toBe(2500);
   });
 });

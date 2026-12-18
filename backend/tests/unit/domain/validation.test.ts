@@ -4,6 +4,7 @@ import {
   validateCancelReservationInput,
   validateCreateReservationInput,
   validateCustomerId,
+  validateQuoteInput,
   validateReservationId,
 } from '../../../src/domain/validation.js';
 
@@ -158,5 +159,37 @@ describe('validateCancelReservationInput — RG11', () => {
 
   it.each([{}, { customerId: 'Bob' }, { customerId: '' }])('refuse un customerId invalide (%j)', (body) => {
     expectInvalidInput(() => validateCancelReservationInput(body), 'customerId');
+  });
+});
+
+describe('validateQuoteInput — devis F02 (prix total avant confirmation)', () => {
+  it('extrait eventId, quantity et promoCode sans exiger customerId ni paymentOutcome', () => {
+    expect(validateQuoteInput({ eventId: 'summer-festival', quantity: 2, promoCode: 'FESTIVAL10' })).toEqual({
+      eventId: 'summer-festival',
+      quantity: 2,
+      promoCode: 'FESTIVAL10',
+    });
+  });
+
+  it('promoCode omis → undefined ; champs de prix du client ignorés (RG09)', () => {
+    expect(validateQuoteInput({ eventId: 'summer-festival', quantity: 1, totalCents: 1 })).toEqual({
+      eventId: 'summer-festival',
+      quantity: 1,
+      promoCode: undefined,
+    });
+  });
+
+  it.each([
+    ['quantité 0', { eventId: 'summer-festival', quantity: 0 }, 'quantity'],
+    ['quantité 6', { eventId: 'summer-festival', quantity: 6 }, 'quantity'],
+    ['quantité chaîne', { eventId: 'summer-festival', quantity: '2' }, 'quantity'],
+    ['eventId absent', { quantity: 2 }, 'eventId'],
+    ['promoCode vide', { eventId: 'summer-festival', quantity: 2, promoCode: '' }, 'promoCode'],
+  ])('400 INVALID_INPUT : %s', (_label, body, messagePart) => {
+    expectInvalidInput(() => validateQuoteInput(body), messagePart);
+  });
+
+  it('400 INVALID_INPUT si le corps n\'est pas un objet', () => {
+    expectInvalidInput(() => validateQuoteInput(null));
   });
 });

@@ -41,3 +41,15 @@ export interface CreateReservationRequest {
   promoCode?: string
   paymentOutcome: PaymentOutcome
 }
+
+/** Devis indicatif (POST /api/reservations/quote) : aucun effet de bord côté serveur. */
+export interface QuoteRequest {
+  eventId: string
+  quantity: number
+  promoCode?: string
+}
+
+export type ReservationQuote = Pick<
+  Reservation,
+  'eventId' | 'quantity' | 'unitPriceCents' | 'subtotalCents' | 'discountCents' | 'totalCents' | 'promoCode'
+>

@@ -207,6 +207,43 @@ describe('POST /api/reservations', () => {
   });
 });
 
+describe('POST /api/reservations/quote — devis F02', () => {
+  let app: Express;
+  let store: InMemoryReservationStore;
+  beforeEach(() => {
+    store = new InMemoryReservationStore(referenceEvents(), referencePromoCodes());
+    app = buildApp({ reservationStore: store });
+  });
+
+  it('200 avec le devis calculé par le serveur (prix client ignoré), sans effet de bord', async () => {
+    const res = await request(app)
+      .post('/api/reservations/quote')
+      .send({ eventId: 'summer-festival', quantity: 1, promoCode: 'FESTIVAL10', totalCents: 1 });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.body).toEqual({
+      eventId: 'summer-festival',
+      quantity: 1,
+      unitPriceCents: 4995,
+      subtotalCents: 4995,
+      discountCents: 500,
+      totalCents: 4495,
+      promoCode: 'FESTIVAL10',
+    });
+    expect(store.allReservations()).toHaveLength(0);
+    expect(store.event('summer-festival')?.availableStock).toBe(500);
+  });
+
+  it('422 INVALID_PROMO_CODE pour un code inconnu ; 404 EVENT_NOT_FOUND ; 400 INVALID_INPUT', async () => {
+    const quote = (body: Record<string, unknown>) => request(app).post('/api/reservations/quote').send(body);
+    expect((await quote({ eventId: 'summer-festival', quantity: 1, promoCode: 'NOPE' })).body.error.code).toBe('INVALID_PROMO_CODE');
+    expect((await quote({ eventId: 'nope', quantity: 1 })).status).toBe(404);
+    const invalid = await quote({ eventId: 'summer-festival', quantity: '1' });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe('INVALID_INPUT');
+  });
+});
+
 describe('GET /api/reservations', () => {
   it('200 [] si aucune réservation', async () => {
     const res = await request(buildApp()).get('/api/reservations').query({ customerId: 'alice' });

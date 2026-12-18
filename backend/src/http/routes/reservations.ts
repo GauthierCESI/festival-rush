@@ -9,6 +9,11 @@ export function createReservationsRouter(service: ReservationService): Router {
     res.status(201).json(await service.createReservation(req.body));
   });
 
+  // Déclarée avant `/:id/…` par lisibilité ; devis en lecture seule (F02), aucun effet de bord.
+  router.post('/quote', async (req, res) => {
+    res.status(200).json(await service.quoteReservation(req.body));
+  });
+
   router.get('/', async (req, res) => {
     res.status(200).json(await service.listReservations(req.query.customerId));
   });

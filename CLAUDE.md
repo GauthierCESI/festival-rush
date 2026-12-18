@@ -8,9 +8,10 @@ Guide pour les agents IA travaillant sur ce dépôt. Les exigences de référenc
 ```
 backend/     API Node.js / Express / TypeScript (Vitest, Supertest, StrykerJS) — package npm indépendant
 frontend/    Vue 3 / TypeScript (Vitest), servi par nginx qui proxifie /api — package npm indépendant
-bdd/         Cucumber.js : features Gherkin (fr) + step definitions TypeScript (tsx)
-e2e/         Playwright (Chromium)
-perf/        k6
+bdd/         Cucumber.js : features Gherkin (fr, tags @BDD01…@BDD06 / @RGxx) + step definitions TypeScript (tsx)
+e2e/         Playwright (Chromium) : tests/ (parcours, projet "chromium") et accessibility/ (axe + clavier, projet "a11y")
+perf/        k6 (consultation, concurrence) + check-invariants.sql
+reports/     Rapports Markdown livrables (tdd, mutation, quality, exploratory, ux-accessibility, performance, bugs, release)
 .github/     CI GitHub Actions
 docker-compose.yml  services db (postgres:16) / backend / frontend (seul exposé : ${APP_PORT:-8080})
 ```
@@ -26,13 +27,16 @@ docker compose exec -T backend npm run db:reset    # recharger les fixtures (TP 
 docker compose down                                # arrêter
 
 npm run lint            # ESLint backend + frontend
+npm run typecheck       # tsc / vue-tsc : backend, frontend, bdd, e2e
 npm run build
-npm test                # unitaires backend + frontend (ou test:backend / test:frontend)
+npm run test:unit       # unitaires backend + frontend (alias : npm test)
 npm run test:coverage
-npm run test:mutation   # StrykerJS (backend)
-npm run test:integration
+npm run test:mutation   # StrykerJS (backend : src/domain + reservationService)
+npm run db:test:up      # PostgreSQL de test isolé (port 5433, profil compose "test")
+npm run test:integration  # refuse toute base dont le nom ne finit pas par _test
 npm run test:bdd        # application démarrée, APP_URL=http://localhost:8080
 npm run test:e2e
+npm run test:a11y       # axe-core + clavier
 ```
 
 ## Contrat API (résumé §6.2–6.4)
@@ -49,6 +53,7 @@ npm run test:e2e
 | POST | `/api/reservations` | 201 `Reservation` |
 | GET | `/api/reservations?customerId=…` | 200 `Reservation[]` (annulées incluses, `[]` si aucune) |
 | POST | `/api/reservations/:id/cancel` body `{customerId}` | 200 `Reservation` (`status: "CANCELLED"`) |
+| POST | `/api/reservations/quote` body `{eventId, quantity, promoCode?}` | 200 devis (ajout équipe, lecture seule — `REQUIREMENTS.md` C1) |
 
 - `Event` : `id, name, startsAt, unitPriceCents, capacity, availableStock`
 - Requête création : `eventId, customerId, quantity, paymentOutcome ("accepted"|"declined")`, `promoCode` optionnel
@@ -97,7 +102,8 @@ les habitudes par défaut de l'agent.
 
 ### 1. Exigences validées uniquement
 
-- Sources de vérité, dans cet ordre : le sujet du TP (règles RG01–RG11, contrat §6), `TEST_STRATEGY.md`
+- Sources de vérité, dans cet ordre : le sujet du TP (règles RG01–RG11, contrat §6), `REQUIREMENTS.md` (clarifications
+  validées et questions ouvertes au PO), `TEST_STRATEGY.md`
   (matrice des règles, cas limites, invariants), puis ce fichier.
 - Ne jamais inventer une règle, un code d'erreur, un champ, un statut HTTP ou une valeur de fixture. Si une
   exigence est ambiguë ou absente, **s'arrêter et poser la question** au lieu de supposer ; noter la décision
@@ -163,9 +169,13 @@ npm --prefix backend run build
 npm --prefix backend test                 # régression unitaire complète
 npm --prefix backend run test:coverage    # couverture >= 80 % (objectif >= 90 %)
 npm --prefix backend run test:mutation    # score de mutation >= 85 % sur src/domain
-npm run test:integration                  # si la base est disponible (règles RG05–RG07, RG10, RG11)
+npm run test:integration                  # base isolée (npm run db:test:up) — RG05–RG07, RG10, RG11
+npm run test:bdd && npm run test:e2e && npm run test:a11y   # si l'IHM ou le contrat HTTP change (stack démarrée)
 ```
 
 - Lire le rapport StrykerJS : tout mutant survivant est analysé, puis tué par un test pertinent ou justifié
-  (mutant équivalent) dans `QUALITY_REPORT.md`.
+  (mutant équivalent) dans `reports/mutation.md`.
+- Lire les **notes globales** Sonar (pas seulement le Quality Gate) ; aucun secret ni identifiant en dur dans `src/`.
+- Avant de déclarer un constat de recette ou de perf, le **reproduire** (commande citée) : une affirmation sans preuve
+  n'est pas retenue.
 - Ne jamais committer de secret ; ne pas `git commit` / `push` sans demande explicite.

@@ -4,14 +4,14 @@ import { nextTick } from 'vue'
 import type { Reservation } from '../api/types'
 import { resetCustomerIdState, useCustomerId } from '../composables/useCustomerId'
 import ReservationsView from '../views/ReservationsView.vue'
-import { deferred, makeReservation, mountWithRouter } from './fixtures'
+import { deferred, makeEvent, makeReservation, mountWithRouter } from './fixtures'
 
 vi.mock('../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/client')>()
-  return { ...actual, listReservations: vi.fn(), cancelReservation: vi.fn() }
+  return { ...actual, listReservations: vi.fn(), cancelReservation: vi.fn(), listEvents: vi.fn() }
 })
 
-import { ApiClientError, cancelReservation, listReservations } from '../api/client'
+import { ApiClientError, cancelReservation, listEvents, listReservations } from '../api/client'
 
 const confirmed = makeReservation({
   id: 'res-1',
@@ -26,6 +26,13 @@ const mountView = (flush = true) =>
 
 type Wrapper = Awaited<ReturnType<typeof mountView>>
 const items = (wrapper: Wrapper) => wrapper.findAll('[data-testid="reservation-item"]')
+type Item = ReturnType<typeof items>[number]
+
+/** Annulation en deux temps : « Annuler » puis « Confirmer l'annulation ». */
+async function requestCancel(item: Item): Promise<void> {
+  await item.get('[data-testid="cancel-button"]').trigger('click')
+  await item.get('[data-testid="confirm-cancel"]').trigger('click')
+}
 
 describe('ReservationsView', () => {
   beforeEach(() => {
@@ -33,6 +40,7 @@ describe('ReservationsView', () => {
     resetCustomerIdState()
     vi.mocked(listReservations).mockReset().mockResolvedValue([confirmed, cancelled])
     vi.mocked(cancelReservation).mockReset()
+    vi.mocked(listEvents).mockReset().mockResolvedValue([makeEvent()])
   })
 
   it('affiche le chargement puis les réservations du client actif', async () => {
@@ -87,9 +95,8 @@ describe('ReservationsView', () => {
     const pending = deferred<Reservation>()
     vi.mocked(cancelReservation).mockReturnValue(pending.promise)
     const wrapper = await mountView()
-    const button = items(wrapper)[0]!.get('button')
-
-    await button.trigger('click')
+    await requestCancel(items(wrapper)[0]!)
+    const button = items(wrapper)[0]!.get('[data-testid="confirm-cancel"]')
     expect(cancelReservation).toHaveBeenCalledWith('res-1', 'alice')
     expect(button.text()).toBe('Annulation…')
     expect(button.attributes('disabled')).toBeDefined()
@@ -112,20 +119,53 @@ describe('ReservationsView', () => {
     vi.mocked(cancelReservation).mockRejectedValue(new ApiClientError(409, code, 'refus'))
     const wrapper = await mountView()
 
-    await items(wrapper)[0]!.get('button').trigger('click')
+    await requestCancel(items(wrapper)[0]!)
     await flushPromises()
 
     const alert = wrapper.get('[data-testid="cancel-error"]')
     expect(alert.attributes('role')).toBe('alert')
     expect(alert.text()).toContain(expected)
     expect(items(wrapper)[0]!.get('[data-testid="reservation-status"]').text()).toBe('Confirmée')
-    expect(items(wrapper)[0]!.get('button').attributes('disabled')).toBeUndefined()
+    expect(items(wrapper)[0]!.get('[data-testid="cancel-button"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('UX — demande une confirmation avant d’annuler (action irréversible) et permet de renoncer', async () => {
+    const wrapper = await mountView()
+    const item = items(wrapper)[0]!
+    await item.get('[data-testid="cancel-button"]').trigger('click')
+
+    expect(cancelReservation).not.toHaveBeenCalled()
+    expect(item.text()).toContain('Les places seront restituées')
+    expect(item.get('[data-testid="confirm-cancel"]').text()).toBe('Confirmer l’annulation')
+
+    await item.get('[data-testid="keep-reservation"]').trigger('click')
+    expect(item.find('[data-testid="confirm-cancel"]').exists()).toBe(false)
+    expect(item.find('[data-testid="cancel-button"]').exists()).toBe(true)
+    expect(cancelReservation).not.toHaveBeenCalled()
+  })
+
+  it('UX — affiche le nom et la date de l’événement plutôt que son identifiant technique', async () => {
+    const wrapper = await mountView()
+    const [first, second] = items(wrapper)
+    expect(listEvents).toHaveBeenCalledTimes(1)
+    expect(first!.get('h2').text()).toContain('Summer Music Festival')
+    expect(first!.text()).toContain('15 juin 2030')
+    // Événement absent de la liste : repli sur l'identifiant, sans erreur.
+    expect(second!.get('h2').text()).toContain('rush-festival')
+  })
+
+  it('UX — si les événements ne se chargent pas, la liste reste utilisable (repli sur l’identifiant)', async () => {
+    vi.mocked(listEvents).mockRejectedValue(new ApiClientError(0, 'NETWORK_ERROR', 'down'))
+    const wrapper = await mountView()
+    expect(items(wrapper)).toHaveLength(2)
+    expect(items(wrapper)[0]!.get('h2').text()).toContain('summer-festival')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('recharge la liste quand le client actif change et efface les messages', async () => {
     vi.mocked(cancelReservation).mockRejectedValue(new ApiClientError(409, 'CANCELLATION_CLOSED', 'x'))
     const wrapper = await mountView()
-    await items(wrapper)[0]!.get('button').trigger('click')
+    await requestCancel(items(wrapper)[0]!)
     await flushPromises()
 
     vi.mocked(listReservations).mockResolvedValue([makeReservation({ id: 'res-bob', customerId: 'bob' })])
