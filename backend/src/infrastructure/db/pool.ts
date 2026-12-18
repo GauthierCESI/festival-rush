@@ -1,8 +1,15 @@
 import pg from 'pg';
 
-export const DEFAULT_DATABASE_URL = 'postgres://festival:festival@localhost:5432/festival_rush';
+/** Aucun identifiant n'est codé en dur (Sonar S6698) : la connexion vient toujours de l'environnement. */
+function databaseUrlFromEnv(): string {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) {
+    throw new Error('DATABASE_URL est obligatoire (ex. postgres://user:password@host:5432/base).');
+  }
+  return url;
+}
 
-export function createPool(connectionString: string = process.env.DATABASE_URL || DEFAULT_DATABASE_URL): pg.Pool {
+export function createPool(connectionString: string = databaseUrlFromEnv()): pg.Pool {
   return new pg.Pool({ connectionString, max: 20, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
 }
 

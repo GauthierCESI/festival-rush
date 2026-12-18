@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPool, DEFAULT_DATABASE_URL, withPgTransaction } from '../../../src/infrastructure/db/pool.js';
+import { createPool, withPgTransaction } from '../../../src/infrastructure/db/pool.js';
 
 const pools: Array<ReturnType<typeof createPool>> = [];
 afterEach(async () => {
@@ -15,13 +15,14 @@ describe('createPool', () => {
     expect(pool.options.connectionString).toBe('postgres://u:p@db:5432/x');
   });
 
-  it('retombe sur la base locale par défaut', () => {
-    vi.stubEnv('DATABASE_URL', '');
-    const pool = createPool();
-    pools.push(pool);
-    expect(pool.options.connectionString).toBe(DEFAULT_DATABASE_URL);
-    expect(DEFAULT_DATABASE_URL).toBe('postgres://festival:festival@localhost:5432/festival_rush');
-  });
+  it.each([['absente', undefined], ['vide', ''], ['blanche', '   ']])(
+    'Sonar S6698 — refuse de démarrer si DATABASE_URL est %s (aucun identifiant codé en dur)',
+    (_label, value) => {
+      vi.stubEnv('DATABASE_URL', value as string);
+      if (value === undefined) delete process.env.DATABASE_URL;
+      expect(() => createPool()).toThrow(/DATABASE_URL/);
+    },
+  );
 
   it('borne explicitement le pool (taille, inactivité, délai de connexion)', () => {
     const pool = createPool('postgres://u:p@db:5432/x');

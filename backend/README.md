@@ -20,7 +20,7 @@ RG01–RG11 (tarification, codes promo, réservation, annulation, concurrence) s
 
 ## Variables d'environnement
 
-- `DATABASE_URL` (défaut `postgres://festival:festival@localhost:5432/festival_rush`)
+- `DATABASE_URL` **obligatoire** (aucune valeur par défaut : pas d'identifiant codé en dur, Sonar S6698). Fournie par `docker-compose.yml` ; en local, ex. `DATABASE_URL=postgres://festival:festival@localhost:5433/festival_rush_test`.
 - `FESTIVAL_NOW` — horloge métier figée (défaut `2030-06-01T10:00:00Z`)
 - `PORT` (défaut `3000`)
 
